@@ -1,5 +1,7 @@
 name: Deploy to GitHub Pages
 
+# Plain HTML, CSS and JavaScript: no build step. This copies the website files into the Pages
+# artifact on every push to main (the database files, app wrapper and tools stay out of it).
 on:
   push:
     branches: [main]
@@ -15,46 +17,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Build
-        env:
-          # Asset path prefix. Must match the repo name with a leading and
-          # trailing slash, OR set to "/" for a custom domain.
-          VITE_BASE: /fitness-pacific/
-
-          # Backend API URL — set as a repo VARIABLE (not secret) at:
-          # Settings -> Secrets and variables -> Actions -> Variables -> New variable
-          # Variable name:  VITE_API_URL
-          # Value:          https://your-railway-app.up.railway.app
-          # If left unset, the app runs in stub mode (mock food data, no backend).
-          VITE_API_URL: ${{ vars.VITE_API_URL }}
-        run: npm run build
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: ./dist
-
   deploy:
-    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
+      - uses: actions/checkout@v4
+      - name: Collect the website files
+        run: |
+          mkdir _site
+          cp -r index.html app.html admin.html privacy.html css js img _site/
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
         uses: actions/deploy-pages@v4

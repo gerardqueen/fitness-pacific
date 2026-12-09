@@ -1,140 +1,136 @@
-# Fitness Pacific
+# Fitness Pacific website
 
-Coach + client web app for Fitness Pacific, Kirkcaldy. Built with React + Vite, deployed via GitHub Pages.
+Fitness Pacific, Kirkcaldy: a one-page landing site, a staff login for the website content, and a members area
+(programming, scores, leaderboards, PBs, The Burn). Plain HTML, CSS and JavaScript: no build step.
+GitHub Pages publishes it from `main` through `.github/workflows/deploy.yml`.
 
-This is the **frontend only** — currently runs on mock data that resets on reload. Backend (Railway + Postgres) comes next.
+This repo used to hold an earlier React/Vite version; that is in the git history if it is ever needed.
 
----
+| File | What it is |
+|---|---|
+| `index.html`, `js/site.js` | The public page: timetable, coaches, membership options, programming, enquiry form, social links |
+| `admin.html`, `js/admin.js` | Admin login (with "Forgot password?") and editors for everything on the page |
+| `app.html`, `js/app.js`, `js/portal.js` | Members portal: programming with each member's own numbers, scores and opt-in leaderboard, PBs, bookings; programming editor for coaches; people and programmes for admins |
+| `js/data.js` | Reads and writes Supabase; falls back to demo mode |
+| `js/defaults.js` | Starting content, also used if the database can't be reached |
+| `supabase/001_site.sql` | Tables, access rules, photo storage and starting content |
+| `supabase/functions/fp-enquiry-alert` | Emails each new enquiry to the contact email through Resend |
+| `supabase/002_portal.sql` | Members portal: people, programmes, workouts, scores, PBs, bookings and their access rules |
+| `supabase/003_benchmarks.sql` | Tracked lifts and tests (coaches manage the list) and each member's dated results |
+| `supabase/functions/fp-teamup` | TeamUp link (membership check, bookings). Off until the secret `FP_TEAMUP_TOKEN` is set |
 
-## What's in here
+## Try it without a database
 
-```
-fitness-pacific/
-├── .github/workflows/deploy.yml   ← auto-deploy on push to main
-├── public/favicon.svg
-├── src/
-│   ├── main.jsx                   ← React entry, mounts <App />
-│   └── FitnessPacific.jsx         ← the entire app (~4,300 lines)
-├── index.html                     ← Vite entry
-├── package.json
-├── vite.config.js
-└── README.md
-```
+Serve the folder (`python3 -m http.server`) and open `index.html?demo`, `admin.html?demo` and
+`app.html?demo=member` (or `coach`, or `admin`).
+Demo mode needs no login and keeps changes in that browser only.
 
-The whole app lives in `src/FitnessPacific.jsx`. We'll split it into multiple files when we wire up the real backend, but for now it's deliberately one file — easier to navigate and review.
+## Where it runs
 
----
+GitHub Pages serves the files. The database, sign-in, photos and functions are a Supabase project
+of its own (its address and publishable key go in `js/config.js`), sharing nothing with any other site.
+**Until that is filled in, the whole site runs in demo mode**: the public page shows the built-in
+content and the members area is a demo that saves nothing.
 
-## Local development
+## Go live
 
-```bash
-npm install
-npm run dev
-```
+1. **GitHub Pages:** push this folder to a repo and turn Pages on for the `main` branch.
+2. **Database:** in Supabase → SQL Editor, run `supabase/001_site.sql`. At the bottom of that
+   file, put your email in the "First admin" line and run it.
+3. **Email:** deploy `supabase/functions/fp-enquiry-alert` and set the secret `FP_ALERT_TO`
+   (plus `RESEND_API_KEY` if the project doesn't have it yet). Enquiries go to the contact
+   email set under Site details. Until a sending domain is verified in Resend, they arrive at
+   `FP_ALERT_TO` instead, flagged for forwarding.
+4. **Supabase → Authentication → URL Configuration:** add the site's address (ending
+   `/admin.html` and `/app.html`) to the redirect URLs, so confirmation and password-reset links come back
+   to the admin page.
+5. Open `admin.html`, create your account with the email from step 2, and you are in.
 
-Opens at <http://localhost:5173>. The app will hot-reload as you edit `src/FitnessPacific.jsx`.
+## Admins
 
-Top-right of the running app has a **CLIENT / COACH** toggle for previewing both views.
+The first admins are set in `supabase/001_site.sql`: gerard.queen583@gmail.com and quintan_s@hotmail.com.
+Each creates their own account with that email on `admin.html` or `app.html` and is an admin as soon
+as the email is confirmed.
 
-> ⚠️ The barcode scanner needs `https://` to access the camera. It works on `localhost`, but if you use `npm run dev -- --host` to test on your phone over LAN you'll need to add a `--https` flag or use a tunnel like ngrok. Once deployed (GitHub Pages is HTTPS by default), this works automatically.
+Admins → "Add an admin": enter their email, and they create their own account with it.
+Anyone who forgets their password uses "Forgot password?" on the login and gets a reset link.
 
----
+## Classes: secret until the next day
 
-## Deploying to GitHub Pages — first-time setup
+The **Classes** programme is set to "The day after" on the Programmes tab. On the day a session is
+done, members cannot see it: the workout is on the board in the gym. They get a "Today's workout"
+box on the Training tab where they log their score (and choose whether it goes on the leaderboard).
+The next day the session and its leaderboard go live, so Tuesday's workout shows on Wednesday.
+Coaches and admins always see everything, with a "Members see it …" tag. Dates are UK dates.
 
-These steps only need doing once.
+This is enforced by the database, not just hidden on screen: `fp_revealed`, `fp_can_score` and
+`fp_board_today` in `supabase/002_portal.sql`.
 
-### 1. Push the code to GitHub
+## The Burn
 
-```bash
-git init
-git add .
-git commit -m "Initial commit"
-git branch -M main
-git remote add origin https://github.com/YOUR_USERNAME/fitness-pacific.git
-git push -u origin main
-```
+**The Burn** is a programme that only the people an admin picks can see. On the Programmes tab:
+- **Edit** sets its length (Ongoing, 4, 6, 8, 10 or 12 weeks) and start date. Members on it see
+  "Week 2 of 6" and so on above its sessions.
+- **Who is on it** lists everyone with an account, with search: tick the people on this round and
+  save. Their class membership stays on TeamUp as normal.
+- For a new round, either change the dates and tick the new people, or add a new programme (for
+  example "The Burn: January") so the old round's sessions and scores stay where they are.
 
-### 2. Enable GitHub Pages in the repo settings
+Coaches write Burn sessions on the Programming tab like any other, choosing The Burn as the programme.
 
-1. Go to **Settings → Pages** in your GitHub repo
-2. Under **Build and deployment → Source**, choose **GitHub Actions**
-3. That's it — no other config needed
+## Members portal
 
-### 3. Make sure the base path matches your repo name
+Everyone signs in at `app.html`. New accounts wait until an admin switches them on (People
+tab), or until TeamUp confirms an active membership once the link is on. Roles: member, coach
+(writes programming), admin (also People, Programmes and the website content).
 
-Open `.github/workflows/deploy.yml` and find this line:
+A session marked **Tracked** lets members record a score. Each member chooses, per score,
+whether it goes on the leaderboard; unshared scores are visible only to them.
 
-```yaml
-VITE_BASE: /fitness-pacific/
-```
+**TeamUp:** a TeamUp Owner or Admin creates a machine-to-machine token (Settings →
+Integrations → API Integration → M2M Tokens) and saves it as the Supabase secret
+`FP_TEAMUP_TOKEN`. Until then bookings in the portal are previews and hold no place.
+The live TeamUp calls have not been tested yet; test them with the first real token.
 
-The value must match your repo name with a leading and trailing slash. If you call your repo `fp-app` instead, change it to `/fp-app/`.
+**Preview for coaches:** the Programming tab shows a live phone-sized view of the session as a
+member will see it, with your PBs, a sample member's, or none. On the Training tab, "See this
+day as a member" does the same for a whole day.
 
-### 4. Push to `main` to trigger the first deploy
+**PB history:** coaches add or remove tracked lifts and tests on the PBs tab. Members log dated
+results; the best is their PB, and each one shows the improvement since their first result.
 
-```bash
-git commit --allow-empty -m "Trigger deploy"
-git push
-```
+**Day view and booking:** Training shows one day at a time: the programme switch (it starts on
+the first programme; others such as The Burn show only when chosen), that day's programming, then
+that day's classes with Book buttons. On the web, the Book tab is a week calendar. On a phone
+there is no separate Book tab, because the day view already carries the classes.
 
-The Actions tab in your repo will show the build running. After ~1 min the site will be live at:
+## The members app (iPhone, Android later)
 
-```
-https://YOUR_USERNAME.github.io/fitness-pacific/
-```
+`mobile/` wraps the members page (`app.html`) with Capacitor, so the app and the website share one
+codebase. `npm run build` in `mobile/` bundles `js/app.js` (with supabase-js from npm) into `www/`.
 
-Send that URL to the gym owner to share with the team. Every push to `main` from now on will auto-deploy in about a minute.
+In the app (or `app.html?app` on the website) everyone, coaches and admins included, gets the
+member view: Training, PBs and Account, with a bottom tab bar. Drafts, coach notes,
+coaches-only programmes, the programming editor and admin tools stay on the website.
+Emailed links (confirm sign-up, reset password) open the members page on the website.
 
----
+**TestFlight via Codemagic** (`codemagic.yaml`, workflow `fitnesspacific-ios`, started by hand):
+1. App Store Connect → Apps → + → New App: name Fitness Pacific, bundle ID `com.fitnesspacific.app`
+   (register it first under Certificates, Identifiers & Profiles → Identifiers if it is not listed).
+2. Codemagic → add this repository as a new app, and add an environment variable group
+   `app_store_connect` with the same three App Store Connect API key values as No Rule Nutrition.
+3. Start the `fitnesspacific-ios` workflow. The build appears in TestFlight once Apple has processed it.
 
-## Custom domain (optional, ~£10/year)
+**TeamUp:** with the secret `FP_TEAMUP_TOKEN` set, a new member's account is matched to TeamUp by
+email and switched on automatically if their membership is active; classes, spaces and their
+bookings come live from TeamUp, and booking goes straight into it. Untested until the gym's token
+exists: an admin can call the function's `inspect` action to see what TeamUp returns.
+Demo: `app.html?demo=member&app&teamup` shows the app with TeamUp simulated.
 
-If/when the gym wants `fitnesspacific.app` (or `.co.uk` / `.fit`):
+## Class register and profile photos
 
-1. Buy the domain from any registrar (Cloudflare, Namecheap, GoDaddy)
-2. Add a `CNAME` record pointing to `YOUR_USERNAME.github.io`
-3. In **Settings → Pages → Custom domain**, enter the domain and tick **Enforce HTTPS**
-4. Edit `.github/workflows/deploy.yml` and change:
-   ```yaml
-   VITE_BASE: /
-   ```
-   (Custom domains serve from root, not `/fitness-pacific/`.)
-5. Commit and push — done.
-
----
-
-## What's next: backend
-
-The app is currently all mock data. Next steps to make it real (in order):
-
-1. **Railway Postgres** — separate database alongside your No Rules one
-2. **Express API** — auth (JWT), CRUD for workouts, lifts, tracking, messages
-3. **Frontend wiring** — replace the `seed*()` functions with `fetch()` calls
-4. **Login screen** — replace the demo banner role-toggle with real auth
-
-When you're ready to start that piece, the path is:
-- New service in your existing Railway project
-- New Postgres database in the same project
-- API on something like `fp-api.railway.app`, frontend continues to live on GitHub Pages
-- The frontend talks to the API via `import.meta.env.VITE_API_URL` (set as a GitHub Actions secret)
-
----
-
-## Editing the app
-
-Almost everything visual is controlled by **brand tokens** at the top of `src/FitnessPacific.jsx`:
-
-```js
-const T = {
-  bg:        "#f6f1e8",   // warm parchment background
-  text:      "#1c1915",   // logo black / body text
-  pacific:   "#1d6f7a",   // primary action colour (teal)
-  clay:      "#c97e4a",   // secondary accent
-  // ...
-};
-```
-
-If the gym wants a different colour scheme, swap two or three values here and the whole app updates.
-
-The exercise library lives in the `EXERCISES = [...]` array, also at the top of the file. Add/edit exercises there.
+- Coaches and admins get a **Register** tab, in the app and on the website. Pick a day and a class, see who is booked in (with their photo) and mark each person Present or Absent. "Mark everyone not yet marked as present" does the lot in one tap.
+- Before TeamUp is linked the list comes from the preview bookings made in the app. Once TeamUp is linked it comes live from TeamUp (`fp-teamup` action `roster`), and each mark is also sent to TeamUp (`mark`, best effort: untested until there is a token). Marks are always saved in `fp_attendance`.
+- In the app a coach sees the member view plus the Register only. Programming, people, programmes and website content stay on the website login.
+- Everyone can add a profile photo on the Account tab. It is shrunk to 512px and stored in `fp-photos/avatars/<user id>/`; a new photo replaces the old one.
+- Database: run `supabase/004_register_avatars.sql` (done on fitness-pacific).

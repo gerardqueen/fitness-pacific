@@ -1,0 +1,341 @@
+// Data for the member and coach portal (app.html): who you are, programmes, workouts, scores,
+// the leaderboard, personal bests, bookings and (for admins) people. Demo mode keeps it all in
+// this browser so every screen can be tried without an account.
+import { DEMO, client, must, uid, demoRead, demoWrite, compress } from './data.js';
+
+export { DEMO };
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export const monday = (d = new Date()) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
+export const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+export { iso };
+
+// ---------- Demo content ----------
+const DEMO_ROLE = () => { const r = new URLSearchParams(location.search).get('demo'); return ['member', 'coach', 'admin'].includes(r) ? r : 'admin'; };
+function demo() {
+  const s = demoRead();
+  if (!s.portal || s.portal.v !== 2) {
+    const m = monday(), d = (n) => iso(addDays(m, n));
+    const tracks = [
+      { id: 't1', name: 'Classes', audience: 'members', reveal: 'next_day', starts_on: null, weeks: null, sort: 1 },
+      { id: 't2', name: 'The Burn', audience: 'selected', reveal: 'published', starts_on: d(-7), weeks: 6, sort: 2 },
+      { id: 't3', name: 'Coaches only', audience: 'coaches', reveal: 'published', starts_on: null, weeks: null, sort: 3 },
+    ];
+    const w = (id, track_id, day, title, body, tracked, score_type, published = true) => ({ id, track_id, day, title, body, tracked, score_type, published });
+    const workouts = [
+      w('c0', 't1', d(0), 'Monday grind', 'A. Back squat 5 x 5 @ {75% Back Squat}\nB. For time, 3 rounds: 500m row, 15 kettlebell swings, 12 burpees', true, 'time'),
+      w('c1', 't1', d(1), 'Partner pain', 'In pairs, AMRAP 20: 20 cal row, 20 wall balls, 20 box jumps. One works, one rests. Score is total rounds and reps.', true, 'rounds_reps'),
+      w('c2', 't1', d(2), 'Hump day', 'A. Deadlift 4 x 6 @ {70% Deadlift}\nB. EMOM 16: 12 cal ski, 10 dumbbell thrusters, 8 toes-to-bar, rest. Score is total reps.', true, 'reps'),
+      w('c3', 't1', d(3), 'Thursday sweat', 'For time: 1000m row, 50 air squats, 40 sit-ups, 30 push-ups, 20 burpees, 1000m row', true, 'time'),
+      w('c4', 't1', d(4), 'Friday finisher', 'A. Bench press 5 x 5 @ {72.5% Bench Press}\nB. 4 rounds: 400m run, 15 kettlebell swings, 10 dumbbell snatches', true, 'time'),
+      w('c5', 't1', d(5), 'Saturday team WOD', 'Teams of three, 40 minutes: as many calories as you can on row, ski and bike, swapping every minute.', true, 'reps'),
+      w('c6', 't1', d(7), 'Next week draft', 'A. Front squat 5 x 3 @ {80% Front Squat}', true, 'time', false),
+      w('b0', 't2', d(0), 'Burn week 2 · Day 1', 'Full body strength and burn\nA. Goblet squat 4 x 12\nB. 3 rounds: 12 dumbbell rows, 10 push-ups, 30s plank\nC. 10 minutes: 1 minute bike hard, 1 minute easy. Score is total calories.', true, 'reps'),
+      w('b1', 't2', d(1), 'Burn week 2 · Day 2', 'Conditioning\n30 minutes, as many rounds as you can: row 500m, 20 walking lunges, 15 sit-ups. Keep moving.', true, 'rounds_reps'),
+      w('b3', 't2', d(3), 'Burn week 2 · Day 3', 'Lower body\nA. Romanian deadlift 4 x 10\nB. 4 x 400m run @ {85% 1k Run}, rest 90 seconds', false, 'time'),
+      w('b4', 't2', d(4), 'Burn week 2 · Day 4', 'Finisher\nFor time: 100 cal row, with 10 burpees every 3 minutes', true, 'time'),
+    ];
+    const others = ['Callum B.', 'Eilidh S.', 'Ross M.', 'Isla K.', 'Hamish P.', 'Morven R.'];
+    const scores = [];
+    const base = { c0: 760, c1: 7012, c2: 180, c3: 1150, c4: 820, c5: 210, b0: 160, b1: 6010, b4: 640 };
+    for (const x of workouts.filter((x) => x.tracked && x.published && base[x.id] && x.day <= iso(new Date())))
+      others.forEach((name, i) => { if (x.track_id === 't2' && i > 2) return; scores.push({ id: `s-${x.id}-${i}`, workout_id: x.id, user: 'u' + i, name, value: x.score_type === 'time' ? base[x.id] + i * 37 : x.score_type === 'rounds_reps' ? base[x.id] - i * 1003 : base[x.id] - i * 9, rx: i % 3 !== 2, public: i !== 4, fives: (i * 5) % 7, fived: false }); });
+    s.portal = {
+      v: 2, me: { name: 'Jamie R.', board_default: true }, tracks, workouts,
+      notes: { c1: 'Push the pace on the row. Scale box jumps to step-ups for anyone with sore knees.' },
+      scores,
+      defs: [['Back Squat', 'lift'], ['Front Squat', 'lift'], ['Deadlift', 'lift'], ['Bench Press', 'lift'], ['Strict Press', 'lift'], ['Power Clean', 'lift'],
+        ['2k Row', 'time', 2000], ['500m Row', 'time', 500], ['1k Ski', 'time', 1000], ['1k Run', 'time', 1000], ['5k Run', 'time', 5000], ['Max Push-ups', 'reps'], ['Max Pull-ups', 'reps']]
+        .map(([name, kind, distance_m = null], i) => ({ id: 'b' + i, name, kind, distance_m, sort: i + 1 })),
+      log: [['Back Squat', 80, -160], ['Back Squat', 87.5, -110], ['Back Squat', 92.5, -62], ['Back Squat', 97.5, -20], ['Deadlift', 120, -150], ['Deadlift', 135, -35],
+        ['Bench Press', 60, -120], ['Bench Press', 67.5, -28], ['Strict Press', 42.5, -40], ['2k Row', 495, -140], ['2k Row', 482, -75], ['2k Row', 471, -14], ['1k Run', 262, -9], ['Max Push-ups', 32, -50], ['Max Push-ups', 41, -6]]
+        .map(([name, value, ago], i) => ({ id: 'l' + i, name, value, day: iso(addDays(new Date(), ago)) })),
+      bookings: [],
+      people: [
+        { user_id: 'me', email: 'you@example.com', name: 'Jamie R. (you, in this demo)', role: 'member', status: 'active', teamup_plan: 'Unlimited Membership', tracks: ['t2'] },
+        { user_id: 'p1', email: 'new.member@example.com', name: 'New Member', role: 'member', status: 'pending', teamup_plan: null, tracks: [] },
+        { user_id: 'p2', email: 'coach@example.com', name: 'Sample Coach', role: 'coach', status: 'active', teamup_plan: null, tracks: [] },
+        ...others.map((name, i) => ({ user_id: 'u' + i, email: name.toLowerCase().replace(/[^a-z]/g, '') + '@example.com', name, role: 'member', status: 'active', teamup_plan: ['Unlimited Membership', 'Three A Week Membership', 'Two A Week Membership'][i % 3], tracks: i < 3 ? ['t2'] : [] })),
+      ],
+    };
+    demoWrite(s);
+  }
+  return s;
+}
+const dsave = (s) => demoWrite(s);
+
+// ---------- Who you are ----------
+let ME = null;
+/** null when signed out. Creates the profile on first sign-in. */
+export async function me(name) {
+  if (DEMO) { const p = demo().portal.me, role = DEMO_ROLE(); return (ME = { user_id: 'me', email: 'demo', name: p.name, role, status: 'active', board_default: p.board_default, is_admin: role === 'admin', avatar_url: p.avatar_url || null, demo: true }); }
+  const c = await client();
+  const { data: { session } } = await c.auth.getSession();
+  if (!session) return (ME = null);
+  const rows = must(await c.rpc('fp_me', { p_name: name || null }));
+  return (ME = rows[0] ? { ...rows[0] } : null);
+}
+export async function updateMe(name, boardDefault) {
+  if (DEMO) { const s = demo(); Object.assign(s.portal.me, { name, board_default: boardDefault }); return dsave(s); }
+  const c = await client(); must(await c.rpc('fp_update_me', { p_name: name, p_board_default: boardDefault }));
+}
+const staff = () => ME && (ME.role === 'admin' || ME.role === 'coach');
+
+// ---------- Profile photo ----------
+// One photo per person, in fp-photos/avatars/<their id>/. A new photo replaces the old one.
+export async function setAvatar(file) {
+  if (DEMO) { const s = demo(); s.portal.me.avatar_url = (await compress(file, 320, 0.8)).dataUrl(); return dsave(s); }
+  const c = await client(), folder = `avatars/${ME.user_id}`, path = `${folder}/${uid()}.jpg`;
+  const { blob } = await compress(file, 512, 0.82);
+  must(await c.storage.from('fp-photos').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' }));
+  must(await c.rpc('fp_set_avatar', { p_url: c.storage.from('fp-photos').getPublicUrl(path).data.publicUrl }));
+  await clearAvatars(c, folder, path);
+}
+export async function removeAvatar() {
+  if (DEMO) { const s = demo(); s.portal.me.avatar_url = null; return dsave(s); }
+  const c = await client();
+  must(await c.rpc('fp_set_avatar', { p_url: null }));
+  await clearAvatars(c, `avatars/${ME.user_id}`, null);
+}
+async function clearAvatars(c, folder, keep) {
+  const { data } = await c.storage.from('fp-photos').list(folder);
+  const old = (data || []).map((f) => `${folder}/${f.name}`).filter((p) => p !== keep);
+  if (old.length) await c.storage.from('fp-photos').remove(old);
+}
+
+// ---------- Register (coaches) ----------
+const DEMO_NAMES = ['Callum Brown', 'Eilidh Stewart', 'Ross Martin', 'Isla Kerr', 'Hamish Paterson', 'Morven Reid', 'Fraser Grant'];
+const demoPeople = (key) => DEMO_NAMES.slice(0, 3 + (key.length + key.charCodeAt(key.length - 1)) % 5);
+/** Booked counts per website class on one day: {class_id: {booked, present}}. */
+export async function registerCounts(day) {
+  if (DEMO) { const s = demo(), att = s.portal.att || {}; return Object.fromEntries(s.classes.map((c) => { const k = c.id; const ppl = demoPeople(k); return [k, { booked: ppl.length, present: ppl.filter((n) => att[`${day}|${k}|${n}`] === 'present').length }]; })); }
+  const c = await client();
+  return Object.fromEntries(must(await c.rpc('fp_register_counts', { p_day: day })).map((r) => [r.class_id, r]));
+}
+/** Who is booked into a website class (preview bookings), with any marks. */
+export async function register(classId, day) {
+  if (DEMO) { const att = demo().portal.att || {}; return demoPeople(classId).map((n) => ({ member_key: n, name: n, avatar_url: null, status: att[`${day}|${classId}|${n}`] || null })); }
+  const c = await client(); return must(await c.rpc('fp_register', { p_class: classId, p_day: day }));
+}
+/** Marks already made for one class: {member_key: status}. */
+export async function marks(day, classKey) {
+  if (DEMO) { const att = demo().portal.att || {}, pre = `${day}|${classKey}|`; return Object.fromEntries(Object.entries(att).filter(([k]) => k.startsWith(pre)).map(([k, v]) => [k.slice(pre.length), v])); }
+  const c = await client();
+  return Object.fromEntries(must(await c.from('fp_attendance').select('member_key,status').eq('day', day).eq('class_key', classKey)).map((r) => [r.member_key, r.status]));
+}
+/** status: 'present', 'absent', or null to clear the mark. */
+export async function mark(day, classKey, memberKey, name, status) {
+  if (DEMO) { const s = demo(); s.portal.att = s.portal.att || {}; const k = `${day}|${classKey}|${memberKey}`; if (status) s.portal.att[k] = status; else delete s.portal.att[k]; return dsave(s); }
+  const c = await client();
+  if (!status) return must(await c.from('fp_attendance').delete().eq('day', day).eq('class_key', classKey).eq('member_key', memberKey));
+  must(await c.from('fp_attendance').upsert({ day, class_key: classKey, member_key: memberKey, member_name: name, status, marked_by: ME.user_id, marked_at: new Date().toISOString() }, { onConflict: 'day,class_key,member_key' }));
+}
+/** Live register from TeamUp for one class. */
+export async function roster(eventId) { const r = await teamup('roster', { event_id: eventId }); if (!r.ok) throw new Error(r.error || 'TeamUp did not send the register.'); return r.people || []; }
+export const markInTeamup = (attendanceId, present) => teamup('mark', { attendance_id: attendanceId, present });
+
+// ---------- Programmes and workouts ----------
+// A UK date, YYYY-MM-DD: the day the gym is on, wherever the phone is.
+export const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+/** Whether members can see a session yet. "next_day" programmes keep each session secret on its own day. */
+export const revealed = (track, day) => !track || track.reveal !== 'next_day' || day < todayIso();
+const demoOnTrack = (p, t) => t.audience === 'members' || (t.audience === 'selected' && (p.people.find((x) => x.user_id === 'me')?.tracks || []).includes(t.id));
+export async function tracks() {
+  if (DEMO) { const p = demo().portal; return p.tracks.filter((t) => staff() || demoOnTrack(p, t)).sort((a, b) => a.sort - b.sort); }
+  const c = await client(); return must(await c.from('fp_tracks').select('*').order('sort'));
+}
+export async function saveTrack(t) {
+  const { id, ...rest } = t;
+  if (DEMO) { const s = demo(), a = s.portal.tracks; if (id) Object.assign(a.find((x) => x.id === id), rest); else a.push({ id: uid(), sort: a.length + 1, ...rest }); return dsave(s); }
+  const c = await client();
+  if (id) return must(await c.from('fp_tracks').update(rest).eq('id', id));
+  const top = must(await c.from('fp_tracks').select('sort').order('sort', { ascending: false }).limit(1));
+  must(await c.from('fp_tracks').insert({ ...rest, sort: (top[0]?.sort || 0) + 1 }));
+}
+export async function deleteTrack(id) {
+  if (DEMO) { const s = demo(); s.portal.tracks = s.portal.tracks.filter((x) => x.id !== id); s.portal.workouts = s.portal.workouts.filter((x) => x.track_id !== id); return dsave(s); }
+  const c = await client(); must(await c.from('fp_tracks').delete().eq('id', id));
+}
+/** Workouts between two dates. Staff also get drafts and coach notes. */
+export async function workouts(from, to) {
+  if (DEMO) {
+    const p = demo().portal, ts = await tracks(), vis = new Set(ts.map((t) => t.id)), tk = (id) => ts.find((t) => t.id === id);
+    return p.workouts.filter((w) => w.day >= from && w.day <= to && vis.has(w.track_id) && (staff() || (w.published && revealed(tk(w.track_id), w.day))))
+      .map((w) => ({ ...w, notes: staff() ? p.notes[w.id] || '' : undefined })).sort((a, b) => a.day.localeCompare(b.day));
+  }
+  const c = await client();
+  const rows = must(await c.from('fp_workouts').select('*').gte('day', from).lte('day', to).order('day').order('created_at'));
+  if (staff() && rows.length) {
+    const notes = must(await c.from('fp_workout_notes').select('*').in('workout_id', rows.map((r) => r.id)));
+    const by = Object.fromEntries(notes.map((n) => [n.workout_id, n.notes]));
+    rows.forEach((r) => (r.notes = by[r.id] || ''));
+  }
+  return rows;
+}
+/** Today's secret sessions for a member: enough to log a score from the board, nothing more. */
+export async function boardToday() {
+  const today = todayIso();
+  if (DEMO) {
+    const p = demo().portal, ts = p.tracks.filter((t) => demoOnTrack(p, t)), tk = (id) => ts.find((t) => t.id === id);
+    const n = {};
+    return p.workouts.filter((w) => w.day === today && w.published && tk(w.track_id) && !revealed(tk(w.track_id), w.day))
+      .map((w) => ({ id: w.id, track_id: w.track_id, day: w.day, tracked: w.tracked, score_type: w.score_type, part: (n[w.track_id] = (n[w.track_id] || 0) + 1) }));
+  }
+  const c = await client(); return must(await c.rpc('fp_board_today'));
+}
+/** Admins: who is on a selected-only programme, such as this round of The Burn. */
+export async function setTrackMembers(trackId, userIds) {
+  if (DEMO) { const s = demo(); for (const p of s.portal.people) { const on = userIds.includes(p.user_id), has = p.tracks.includes(trackId); if (on && !has) p.tracks.push(trackId); if (!on && has) p.tracks = p.tracks.filter((t) => t !== trackId); } return dsave(s); }
+  const c = await client(); must(await c.rpc('fp_set_track_members', { p_track: trackId, p_users: userIds }));
+}
+export async function saveWorkout(w) {
+  const { id, notes, ...rest } = w;
+  if (DEMO) {
+    const s = demo(), a = s.portal.workouts; let wid = id;
+    if (id) Object.assign(a.find((x) => x.id === id), rest); else { wid = uid(); a.push({ id: wid, ...rest }); }
+    s.portal.notes[wid] = notes || ''; return dsave(s);
+  }
+  const c = await client(); let wid = id;
+  if (id) must(await c.from('fp_workouts').update(rest).eq('id', id));
+  else wid = must(await c.from('fp_workouts').insert({ ...rest, created_by: ME.user_id }).select('id'))[0].id;
+  must(await c.from('fp_workout_notes').upsert({ workout_id: wid, notes: notes || '' }));
+}
+export async function deleteWorkout(id) {
+  if (DEMO) { const s = demo(); s.portal.workouts = s.portal.workouts.filter((x) => x.id !== id); s.portal.scores = s.portal.scores.filter((x) => x.workout_id !== id); return dsave(s); }
+  const c = await client(); must(await c.from('fp_workouts').delete().eq('id', id));
+}
+
+// ---------- Scores and the leaderboard ----------
+/** Rows for one workout: every public score, plus your own even when it is private. */
+export async function leaderboard(workoutId) {
+  if (DEMO) { const p = demo().portal, w = p.workouts.find((x) => x.id === workoutId), open = staff() || revealed(p.tracks.find((t) => t.id === w?.track_id), w?.day);
+    return lbDemo(p, workoutId, open); }
+  const c = await client();
+  return must(await c.rpc('fp_leaderboard', { p_workout: workoutId })).map((r) => ({ ...r, value: Number(r.value) }));
+}
+function lbDemo(p, workoutId, open) {
+  return p.scores.filter((s) => s.workout_id === workoutId && (s.public || s.user === 'me') && (open || s.user === 'me'))
+    .map((s) => ({ score_id: s.id, name: s.user === 'me' ? p.me.name : s.name, value: s.value, rx: s.rx, note: s.note || null, is_public: s.public, is_me: s.user === 'me', fives: s.fives + (s.fived ? 1 : 0), i_fived: !!s.fived }));
+}
+export async function saveScore({ workout_id, value, rx, note, isPublic }) {
+  if (DEMO) {
+    const s = demo(), a = s.portal.scores, mine = a.find((x) => x.workout_id === workout_id && x.user === 'me');
+    if (mine) Object.assign(mine, { value, rx, note, public: isPublic }); else a.push({ id: uid(), workout_id, user: 'me', value, rx, note, public: isPublic, fives: 0, fived: false });
+    return dsave(s);
+  }
+  const c = await client();
+  must(await c.from('fp_scores').upsert({ workout_id, user_id: ME.user_id, value, rx, note: note || null, public: isPublic }, { onConflict: 'workout_id,user_id' }));
+}
+export async function deleteScore(scoreId) {
+  if (DEMO) { const s = demo(); s.portal.scores = s.portal.scores.filter((x) => x.id !== scoreId); return dsave(s); }
+  const c = await client(); must(await c.from('fp_scores').delete().eq('id', scoreId));
+}
+export async function toggleFive(scoreId) {
+  if (DEMO) { const s = demo(), x = s.portal.scores.find((r) => r.id === scoreId); if (x && x.user !== 'me') x.fived = !x.fived; return dsave(s); }
+  const c = await client(); must(await c.rpc('fp_toggle_five', { p_score: scoreId }));
+}
+
+// ---------- Tracked lifts and tests, and each member's results ----------
+/** What the gym tracks: {id, name, kind: lift|time|reps, distance_m}. Coaches manage the list. */
+export async function benchDefs() {
+  if (DEMO) return demo().portal.defs.slice().sort((a, b) => a.sort - b.sort);
+  const c = await client(); return must(await c.from('fp_benchmark_defs').select('*').order('sort').order('created_at'));
+}
+export async function saveBenchDef({ id, ...rest }) {
+  if (DEMO) { const s = demo(), a = s.portal.defs; if (id) Object.assign(a.find((x) => x.id === id), rest); else a.push({ id: uid(), sort: Math.max(0, ...a.map((x) => x.sort)) + 1, ...rest }); return dsave(s); }
+  const c = await client();
+  if (id) return must(await c.from('fp_benchmark_defs').update(rest).eq('id', id));
+  const top = must(await c.from('fp_benchmark_defs').select('sort').order('sort', { ascending: false }).limit(1));
+  must(await c.from('fp_benchmark_defs').insert({ ...rest, sort: (top[0]?.sort || 0) + 1 }));
+}
+export async function deleteBenchDef(id) {
+  if (DEMO) { const s = demo(); s.portal.defs = s.portal.defs.filter((x) => x.id !== id); return dsave(s); }
+  const c = await client(); must(await c.from('fp_benchmark_defs').delete().eq('id', id));
+}
+/** Every result the signed-in member has logged, oldest first. */
+export async function benchLog() {
+  if (DEMO) return demo().portal.log.slice().sort((a, b) => a.day.localeCompare(b.day));
+  const c = await client();
+  return must(await c.from('fp_benchmark_log').select('id,name,value,day').eq('user_id', ME.user_id).order('day').order('created_at')).map((r) => ({ ...r, value: Number(r.value) }));
+}
+export async function addBenchEntry(name, value, day) {
+  if (DEMO) { const s = demo(); s.portal.log.push({ id: uid(), name, value, day }); return dsave(s); }
+  const c = await client(); must(await c.from('fp_benchmark_log').insert({ user_id: ME.user_id, name, value, day }));
+}
+export async function deleteBenchEntry(id) {
+  if (DEMO) { const s = demo(); s.portal.log = s.portal.log.filter((x) => x.id !== id); return dsave(s); }
+  const c = await client(); must(await c.from('fp_benchmark_log').delete().eq('id', id));
+}
+
+// ---------- Timetable and bookings ----------
+export async function classes() {
+  if (DEMO) return demoRead().classes.slice().sort((a, b) => a.day - b.day || a.start_time.localeCompare(b.start_time));
+  const c = await client(); return must(await c.from('fp_classes').select('*').order('day').order('start_time'));
+}
+export async function myBookings(from) {
+  if (DEMO) return demo().portal.bookings.filter((b) => b.day >= from);
+  const c = await client(); return must(await c.from('fp_bookings').select('*').eq('user_id', ME.user_id).gte('day', from));
+}
+/** TeamUp link: asks the server function. {linked:false} until the gym's TeamUp token is added. */
+// Demo with &teamup added to the address pretends TeamUp is linked, with made-up spaces, so the
+// live booking screens can be seen before the gym's token exists.
+const DEMO_TU = DEMO && new URLSearchParams(location.search).has('teamup');
+function demoTeamup(action, p) {
+  const s = demo(); s.portal.tu = s.portal.tu || [];
+  if (action === 'status') return { linked: true };
+  if (action === 'sync') return { linked: true, ok: true, active: true, message: 'Membership found: Unlimited monthly membership (demo).' };
+  if (action === 'timetable') {
+    const events = [];
+    for (let d = new Date(p.from + 'T12:00:00'); iso(d) <= p.to; d.setDate(d.getDate() + 1)) {
+      const k = iso(d), wd = ((d.getDay() + 6) % 7) + 1;
+      for (const c of s.classes.filter((x) => x.day === wd)) {
+        const id = `${c.id}-${k}`, cap = /HYROX/i.test(c.name) ? 18 : 16, base = (c.start_time.charCodeAt(1) * 7 + d.getDate() * 3) % (cap + 1);
+        const mine = s.portal.tu.includes(id);
+        events.push({ id, day: k, time: c.start_time, name: c.name, coach: c.coach, capacity: cap, booked: Math.min(cap, base + (mine ? 1 : 0)), mine, waitlisted: false });
+      }
+    }
+    return { linked: true, ok: true, matched: true, events };
+  }
+  if (action === 'roster') return { ok: true, people: demoPeople(p.event_id).map((n, i) => ({ attendance_id: 'a' + i, customer_id: 'c' + i, user_id: null, name: n, avatar_url: null, status: null, waitlist: false })) };
+  if (action === 'mark') return { ok: true };
+  if (action === 'book') { s.portal.tu.push(p.event_id); dsave(s); return { ok: true }; }
+  if (action === 'cancel') { s.portal.tu = s.portal.tu.filter((x) => x !== p.event_id); dsave(s); return { ok: true }; }
+  return { ok: false, error: 'Unknown action.' };
+}
+export async function teamup(action, payload = {}) {
+  if (DEMO_TU) return demoTeamup(action, payload);
+  if (DEMO) return { linked: false };
+  try {
+    const c = await client();
+    const { data, error } = await c.functions.invoke('fp-teamup', { body: { action, ...payload } });
+    if (error) return { linked: false, error: error.message };
+    return data || { linked: false };
+  } catch (e) { return { linked: false, error: e.message }; }
+}
+/** Preview booking, used until TeamUp is linked. It is saved here and holds no place. */
+export async function book(classId, day) {
+  if (DEMO) { const s = demo(); s.portal.bookings.push({ id: uid(), class_id: classId, day, status: 'preview' }); return dsave(s); }
+  const c = await client(); must(await c.from('fp_bookings').insert({ user_id: ME.user_id, class_id: classId, day }));
+}
+export async function cancelBooking(id) {
+  if (DEMO) { const s = demo(); s.portal.bookings = s.portal.bookings.filter((x) => x.id !== id); return dsave(s); }
+  const c = await client(); must(await c.from('fp_bookings').delete().eq('id', id));
+}
+/** Live classes from TeamUp between two dates, with spaces and whether this member is booked. */
+export const liveTimetable = (from, to) => teamup('timetable', { from, to });
+export async function bookEvent(eventId) { const r = await teamup('book', { event_id: eventId }); if (!r.ok) throw new Error(r.error || 'TeamUp did not accept the booking.'); }
+export async function cancelEvent(eventId) { const r = await teamup('cancel', { event_id: eventId }); if (!r.ok) throw new Error(r.error || 'TeamUp did not cancel the booking.'); }
+
+// ---------- Admin: people ----------
+export async function people() {
+  if (DEMO) return demo().portal.people.map((p) => ({ ...p }));
+  const c = await client();
+  const [rows, access] = await Promise.all([
+    c.from('fp_profiles').select('*').order('created_at', { ascending: false }).then(must),
+    c.from('fp_track_access').select('*').then(must),
+  ]);
+  return rows.map((r) => ({ ...r, tracks: access.filter((a) => a.user_id === r.user_id).map((a) => a.track_id) }));
+}
+export async function setPerson(userId, role, status, trackIds) {
+  if (DEMO) { const s = demo(); Object.assign(s.portal.people.find((p) => p.user_id === userId), { role, status, tracks: trackIds }); return dsave(s); }
+  const c = await client(); must(await c.rpc('fp_set_person', { p_user: userId, p_role: role, p_status: status, p_tracks: trackIds }));
+}

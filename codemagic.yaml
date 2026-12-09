@@ -1,0 +1,77 @@
+# Fitness Pacific members app: iPhone build to TestFlight on Codemagic.
+# Same signing and upload steps as the No Rule Nutrition app, run from the mobile/ folder.
+# Start builds by hand in Codemagic (no automatic trigger, so website changes don't use build minutes).
+#
+# Needs, in this Codemagic app's environment variables, a group called app_store_connect with:
+#   APP_STORE_CONNECT_ISSUER_ID, APP_STORE_CONNECT_KEY_IDENTIFIER, APP_STORE_CONNECT_PRIVATE_KEY
+# (the same App Store Connect API key the No Rule Nutrition app uses).
+# And in App Store Connect: an app record for bundle ID com.fitnesspacific.app.
+workflows:
+  fitnesspacific-ios:
+    name: Fitness Pacific iOS to TestFlight
+    instance_type: mac_mini_m1
+    max_build_duration: 45
+    environment:
+      groups:
+        - app_store_connect
+      vars:
+        XCODE_PROJECT: "mobile/ios/App/App.xcodeproj"
+        XCODE_SCHEME: "App"
+        BUNDLE_ID: "com.fitnesspacific.app"
+        MARKETING_VERSION: "1.0.0"
+      node: 22
+      xcode: "27.2"
+    scripts:
+      - name: Install npm dependencies
+        script: cd mobile && npm ci
+      - name: Build the app from the members page and sync Capacitor
+        script: cd mobile && npm run build && npx cap sync ios
+      - name: Check App Store Connect values (prints no secrets)
+        script: |
+          k="$CM_BUILD_DIR/check.p8"; printf '%s\n' "$APP_STORE_CONNECT_PRIVATE_KEY" > "$k"
+          [ "$APP_STORE_CONNECT_ISSUER_ID" = "4b2d3c5c-0fdc-4409-aece-5e797549714c" ] && echo "Issuer ID: OK" || echo "Issuer ID: WRONG (length ${#APP_STORE_CONNECT_ISSUER_ID}, expected 36)"
+          [[ "$APP_STORE_CONNECT_KEY_IDENTIFIER" =~ ^[A-Z0-9]{10}$ ]] && echo "Key ID: looks OK" || echo "Key ID: WRONG (length ${#APP_STORE_CONNECT_KEY_IDENTIFIER}, expected 10 letters/numbers)"
+          head -1 "$k" | grep -q -- '-----BEGIN PRIVATE KEY-----' && echo "Private key: starts with BEGIN line" || echo "Private key: does NOT start with -----BEGIN PRIVATE KEY-----"
+          grep -q -- '-----END PRIVATE KEY-----' "$k" && echo "Private key: has END line" || echo "Private key: missing -----END PRIVATE KEY-----"
+          echo "Private key: $(wc -l < "$k" | tr -d ' ') lines (a .p8 is normally 6)"
+          grep -q '\\n' "$k" && echo "Private key contains literal \\n characters (should be real line breaks)" || true
+          openssl pkey -in "$k" -noout 2>/dev/null && echo "Private key: parses OK" || echo "Private key: DOES NOT PARSE"
+          rm -f "$k"
+      - name: Write API key file
+        script: |
+          mkdir -p "$CM_BUILD_DIR/private_keys"
+          echo "$APP_STORE_CONNECT_PRIVATE_KEY" > "$CM_BUILD_DIR/private_keys/AuthKey_${APP_STORE_CONNECT_KEY_IDENTIFIER}.p8"
+      - name: Set up code signing
+        script: |
+          set -euo pipefail
+          keychain initialize
+          # Reuse one distribution certificate: Apple allows very few, so a new one per build
+          # soon fails with 409. CERTIFICATE_PRIVATE_KEY (secret, group app_store_connect) is the
+          # RSA key that certificate was made with; the first build creates it, later builds find it.
+          if [ -z "${CERTIFICATE_PRIVATE_KEY:-}" ]; then
+            echo "CERTIFICATE_PRIVATE_KEY is not set: making a one-off key (this will hit Apple's certificate limit)."
+            openssl genrsa -out /tmp/cert_private_key.pem 2048
+            export CERTIFICATE_PRIVATE_KEY="$(cat /tmp/cert_private_key.pem)"
+          fi
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+          keychain add-certificates
+          xcode-project use-profiles --project "$XCODE_PROJECT"
+      - name: Set version and build number
+        script: |
+          cd mobile/ios/App
+          agvtool new-version -all "$BUILD_NUMBER"
+          agvtool new-marketing-version "$MARKETING_VERSION"
+      - name: Build IPA
+        script: |
+          xcode-project build-ipa \
+            --project "$XCODE_PROJECT" \
+            --scheme "$XCODE_SCHEME"
+      - name: Upload to App Store Connect (appears in TestFlight)
+        script: |
+          xcrun altool --upload-app \
+            --type ios \
+            --file "$(find "$CM_BUILD_DIR/build/ios/ipa" -name '*.ipa' | head -1)" \
+            --apiKey "$APP_STORE_CONNECT_KEY_IDENTIFIER" \
+            --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
+    artifacts:
+      - build/ios/ipa/*.ipa
