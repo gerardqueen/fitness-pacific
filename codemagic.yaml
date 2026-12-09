@@ -9,7 +9,7 @@
 workflows:
   fitnesspacific-ios:
     name: Fitness Pacific iOS to TestFlight
-    instance_type: mac_mini_m1
+    instance_type: mac_mini_m2
     max_build_duration: 45
     environment:
       groups:
