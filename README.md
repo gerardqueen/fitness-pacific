@@ -27,12 +27,16 @@ Demo mode needs no login and keeps changes in that browser only.
 
 ## Where it runs
 
-GitHub Pages serves the files. The database, sign-in, photos and functions are a Supabase project
-of its own (its address and publishable key go in `js/config.js`), sharing nothing with any other site.
-**Until that is filled in, the whole site runs in demo mode**: the public page shows the built-in
-content and the members area is a demo that saves nothing.
+GitHub Pages serves the files: https://gerardqueen.github.io/fitness-pacific/. The database, sign-in,
+photos and functions are the Supabase project **fitness-pacific** (London, free plan, in "gerardqueen's
+Org"; its address and publishable key are in `js/config.js`). It shares nothing with any other site.
+All four `supabase/*.sql` files have been run there (9 Dec 2026), and the Site URL and redirect URLs
+(`app.html`, `admin.html`) are set.
 
-## Go live
+Free plan note: Supabase pauses a free project after a week with no use at all. A gym using it daily
+won't hit that, but over a long quiet spell it would need restoring from the dashboard.
+
+## Go live (done for fitness-pacific; kept for rebuilding elsewhere)
 
 1. **GitHub Pages:** push this folder to a repo and turn Pages on for the `main` branch.
 2. **Database:** in Supabase → SQL Editor, run `supabase/001_site.sql`. At the bottom of that

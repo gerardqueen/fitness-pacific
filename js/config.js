@@ -1,11 +1,9 @@
 // Fitness Pacific website: settings.
-// This site gets its own Supabase project (fitness-pacific), separate from every other site.
-// Until its address and publishable key go in below, the whole site runs in demo mode: the public
-// page shows the built-in content and the members area is a demo that saves nothing.
+// This site has its own Supabase project (fitness-pacific, London), separate from every other site.
 // The publishable key is meant to be public: the database rules in supabase/001_site.sql and
 // 002_portal.sql decide what the public and each signed-in person can read and write.
-export const SUPABASE_URL = '';
-export const SUPABASE_ANON_KEY = '';
+export const SUPABASE_URL = 'https://zjjxomvzaotduyoavkxn.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_FOVoJOnhYgprUMoNnmK4Ww_jqDBpDZG';
 
 // Demo mode: add ?demo to the address (or blank the URL above) and nothing touches the
 // database. The admin page opens without a login and changes stay in that browser only.
