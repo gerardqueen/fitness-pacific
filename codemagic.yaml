@@ -20,7 +20,7 @@ workflows:
         BUNDLE_ID: "com.fitnesspacific.app"
         MARKETING_VERSION: "1.0.0"
       node: 22
-      xcode: "27.2"
+      xcode: latest
     scripts:
       - name: Install npm dependencies
         script: cd mobile && npm ci
