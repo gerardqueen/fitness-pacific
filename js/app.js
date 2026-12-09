@@ -697,8 +697,22 @@ async function accountTab() {
     <h3 class="grp">Membership</h3>
     <p>${ME.teamup_plan ? `${esc(ME.teamup_plan)}${ME.teamup_status ? ` · ${esc(ME.teamup_status)}` : ''}` : LINKED ? 'Not checked yet.' : 'TeamUp is not linked to this site yet, so your membership is not shown here.'}</p>
     ${LINKED ? '<div class="formrow"><button class="btn ghost sm" type="button" id="a-sync">Check my TeamUp membership</button></div>' : ''}
-    <p class="hint">Signed in as ${esc(ME.email)}.</p></form>`;
+    <p class="hint">Signed in as ${esc(ME.email)}.</p></form>
+    ${ME.demo ? '' : `<form class="panel" id="pw-form" novalidate style="max-width:560px;margin-top:18px">
+      <h3 class="grp" style="margin-top:0">Change your password</h3>
+      <p class="hint">If someone set up your account with a temporary password, choose your own here.</p>
+      <div class="two"><div class="field"><label for="pw-1">New password</label><input id="pw-1" type="password" autocomplete="new-password" minlength="8"></div>
+        <div class="field"><label for="pw-2">Type it again</label><input id="pw-2" type="password" autocomplete="new-password" minlength="8"></div></div>
+      <div class="formrow"><button class="btn ghost" type="submit">Change password</button></div><p class="error" id="pw-error" hidden role="alert"></p></form>`}`;
   $('#acc-form').onsubmit = async (e) => { e.preventDefault(); try { await db.updateMe($('#a-name').value.trim(), $('#a-board').checked); ME = await db.me(); $('#who').textContent = whoLine(); flash('Saved.'); } catch (ex) { flash(nice(ex.message)); } };
+  $('#pw-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const err = $('#pw-error'), p1 = $('#pw-1').value, p2 = $('#pw-2').value; err.hidden = true;
+    if (p1.length < 8) { err.textContent = 'Password must be at least 8 characters.'; err.hidden = false; return; }
+    if (p1 !== p2) { err.textContent = "The two passwords don't match."; err.hidden = false; return; }
+    try { await auth.updatePassword(p1); e.target.reset(); flash('Password changed. Use the new one next time you sign in, on the website and in the app.'); }
+    catch (ex) { err.textContent = /same|different/i.test(ex.message || '') ? 'Choose a password different from your current one.' : nice(ex.message); err.hidden = false; }
+  });
   $('#a-photo').onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     if (!/^image\//.test(f.type) && !/\.(jpe?g|png|heic|heif|webp)$/i.test(f.name)) return flash('Please choose a photo.');
