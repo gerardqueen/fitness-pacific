@@ -82,7 +82,9 @@ function readScore(type, form) {
 
 // ---------- Sign in ----------
 const authHash = new URLSearchParams(location.hash.slice(1));
-const arrivedFromReset = authHash.get('type') === 'recovery';
+// A reset link, or an invite sent from Supabase (Authentication → Users → Invite): both land here signed in
+// and need a password chosen.
+const arrivedFromReset = ['recovery', 'invite'].includes(authHash.get('type'));
 const CONFIRMED = authHash.get('type') === 'signup' && !APP;
 const linkError = authHash.get('error_description');
 let mode = 'signin', inRecovery = false;
