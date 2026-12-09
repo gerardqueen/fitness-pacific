@@ -33,6 +33,17 @@ Org"; its address and publishable key are in `js/config.js`). It shares nothing 
 All four `supabase/*.sql` files have been run there (9 Dec 2026), and the Site URL and redirect URLs
 (`app.html`, `admin.html`) are set.
 
+Functions: `fp-enquiry-alert` and `fp-teamup` are deployed with "Verify JWT with legacy secret" **off**
+(the browser sends the publishable key, which is not a JWT; `fp-teamup` checks the signed-in person
+itself). Secrets set: `FP_ALERT_TO`, `FP_SITE_URL`. Still to add: `RESEND_API_KEY` (and `FP_TEAMUP_TOKEN`
+when the gym makes one).
+
+**Sign-up emails need custom SMTP.** Supabase's built-in sender only delivers to members of the
+Supabase organisation (so Gerard's confirmation works) and only a couple an hour. Members and Quentin
+won't get confirmation or reset emails until Authentication → Emails → SMTP Settings has a provider
+(Resend with a verified domain, or Brevo with a verified sender address). Until then an admin can
+add someone by hand: Authentication → Users → Add user → Create new user, with "Auto confirm user".
+
 Free plan note: Supabase pauses a free project after a week with no use at all. A gym using it daily
 won't hit that, but over a long quiet spell it would need restoring from the dashboard.
 

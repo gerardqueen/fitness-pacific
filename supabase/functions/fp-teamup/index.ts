@@ -1,5 +1,6 @@
 // Fitness Pacific: the link between the members app and TeamUp.
-// Supabase Edge Function "fp-teamup" (Verify JWT on: only signed-in people can call it).
+// Supabase Edge Function "fp-teamup" (Verify JWT off at the gateway: the function checks the signed-in
+// person itself with auth.getUser, which also works with the new JWT signing keys).
 //
 // Until the gym adds its TeamUp token this answers { linked: false } and the app shows the
 // website timetable with preview bookings. To switch it on, a TeamUp Owner or Admin creates a
