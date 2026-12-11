@@ -521,3 +521,14 @@ html.noscroll{overflow:hidden}
 .pnav{display:flex;align-items:center;gap:6px}
 .pnav input{width:auto;padding:8px 10px}
 .cpother{flex-wrap:nowrap}.cpother select{flex:1;min-width:0;width:auto}
+.kleft small.today{margin-top:8px;color:var(--text)}
+.kleft small.today b{font:inherit;font-weight:700;color:var(--text)}
+.wkbars{position:relative;display:grid;grid-template-columns:repeat(7,1fr);gap:6px;height:64px;align-items:end;margin-top:4px}
+.wkbars div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:3px}
+.wkbars i{display:block;width:100%;max-width:26px;height:calc((100% - 14px) * var(--h) / 100);min-height:2px;border-radius:4px 4px 0 0;background:#4a4a50}
+.wkbars div.on i{background:var(--gold)}
+.wkbars div.future i{background:transparent}
+.wkbars span{font:700 11px/1 var(--cond);color:var(--mute)}
+.wkbars em{position:absolute;left:0;right:0;bottom:calc(14px + (100% - 14px) * var(--g) / 100);border-top:1px dashed var(--mute);pointer-events:none}
+.wktot{display:flex;align-items:center;gap:8px;margin:10px 0 4px;color:var(--mute)}
+.wktot b{font:400 24px/1 var(--display);color:var(--text)}

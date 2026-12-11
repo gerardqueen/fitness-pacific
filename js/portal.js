@@ -348,15 +348,16 @@ const foodRow = (r) => ({ ...r, grams: num(r.grams), kcal: num(r.kcal), protein:
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'];
 function demoFood() {
   const s = demo();
-  if (!s.food) {
+  if (!s.food || s.food.v !== 2) {
     const t2 = s.portal.tracks.find((t) => t.id === 't2'); if (t2) t2.nutrition = true;
     const today = new Date(), d = (n) => iso(addDays(today, n));
     const clients = ['me', 'u0', 'u1', 'u2'];
+    const wk = iso(addDays(monday(), -14));
     const targets = [
-      { id: 'tg1', user_id: 'me', starts_on: d(-14), kcal: 1800, protein: 150, carbs: 170, fat: 60, note: 'Week 1 to 3. Hit protein first.' },
-      { id: 'tg2', user_id: 'u0', starts_on: d(-14), kcal: 2300, protein: 180, carbs: 240, fat: 70, note: '' },
-      { id: 'tg3', user_id: 'u1', starts_on: d(-14), kcal: 1650, protein: 130, carbs: 160, fat: 55, note: '' },
-      { id: 'tg4', user_id: 'u2', starts_on: d(-14), kcal: 2000, protein: 160, carbs: 200, fat: 65, note: '' },
+      { id: 'tg1', user_id: 'me', starts_on: wk, kcal_week: 12600, protein: 150, carbs: 170, fat: 60, note: 'Weeks 1 to 3. Hit protein first, and keep the weekend inside the week.' },
+      { id: 'tg2', user_id: 'u0', starts_on: wk, kcal_week: 16100, protein: 180, carbs: 240, fat: 70, note: '' },
+      { id: 'tg3', user_id: 'u1', starts_on: wk, kcal_week: 11550, protein: 130, carbs: 160, fat: 55, note: '' },
+      { id: 'tg4', user_id: 'u2', starts_on: wk, kcal_week: 14000, protein: 160, carbs: 200, fat: 65, note: '' },
     ];
     const foods = [['Porridge oats with milk', 'breakfast', 60, 380, 16, 58, 9], ['Greek yoghurt', 'breakfast', 170, 160, 17, 6, 8], ['Chicken wrap', 'lunch', null, 520, 38, 52, 16],
       ['Tuna salad', 'lunch', null, 410, 36, 18, 20], ['Salmon, rice and greens', 'dinner', null, 640, 42, 62, 22], ['Chilli con carne', 'dinner', null, 590, 40, 55, 21],
@@ -380,7 +381,7 @@ function demoFood() {
       plan(d(n), 'lunch', 'Chicken and rice bowl', '150g chicken breast, 125g cooked rice, peppers, sweet chilli', 520, 45, 60, 10, 2),
       plan(d(n), 'dinner', 'Lean beef chilli', '150g 5% beef mince, kidney beans, chopped tomatoes, 100g rice', 610, 48, 62, 16, 3),
       plan(d(n), 'snacks', 'Protein shake and an apple', '', 220, 26, 24, 3, 4));
-    s.food = { targets, log, plans, config: { kcal_green: 10, kcal_amber: 20, protein_green: 90, protein_amber: 75, days_green: 6, days_amber: 4, sessions_green: 100, sessions_amber: 75 } };
+    s.food = { v: 2, targets, log, plans, config: { kcal_green: 10, kcal_amber: 20, protein_green: 90, protein_amber: 75, days_green: 6, days_amber: 4, sessions_green: 100, sessions_amber: 75 } };
     demoWrite(s);
   }
   return s;
@@ -465,13 +466,13 @@ export async function copyMealPlans(fromUser, toUser, pairs, replace = false) {
   if (rows.length) must(await c.from('fp_meal_plans').insert(rows));
   return rows.length;
 }
-/** Coaches: one row per Burn client with their target and how the period went. */
+/** Coaches: one row per Burn client with their targets and how the week (Monday to Sunday) went. */
 export async function burnSummary(from, to) {
   if (DEMO) {
     const s = demoFood(), p = s.portal, f = s.food;
     const nut = p.tracks.filter((t) => t.nutrition).map((t) => t.id);
     return p.people.filter((x) => x.status === 'active' && x.tracks.some((t) => nut.includes(t))).map((x) => {
-      const t = targetOn(f.targets.filter((g) => g.user_id === x.user_id).sort((a, b) => b.starts_on.localeCompare(a.starts_on)), to);
+      const t = targetOn(f.targets.filter((g) => g.user_id === x.user_id).sort((a, b) => b.starts_on.localeCompare(a.starts_on)), from);
       const logs = f.log.filter((l) => l.user_id === x.user_id && l.day >= from && l.day <= to);
       const byDay = {}; for (const l of logs) { const d = (byDay[l.day] ||= { kcal: 0, protein: 0, carbs: 0, fat: 0 }); for (const k of ['kcal', 'protein', 'carbs', 'fat']) d[k] += l[k]; }
       const dd = Object.values(byDay), avg = (k) => (dd.length ? Math.round(dd.reduce((a, b) => a + b[k], 0) / dd.length) : null);
@@ -479,13 +480,13 @@ export async function burnSummary(from, to) {
       const done = ws.filter((w) => p.scores.some((sc) => sc.workout_id === w.id && sc.user === (x.user_id === 'me' ? 'me' : x.user_id))).length;
       const last = f.log.filter((l) => l.user_id === x.user_id).map((l) => l.day).sort().pop() || null;
       return { user_id: x.user_id, name: x.name.replace(' (you, in this demo)', ''), email: x.email, avatar_url: null, programmes: 'The Burn',
-        kcal_target: t?.kcal ?? null, protein_target: t?.protein ?? null, carbs_target: t?.carbs ?? null, fat_target: t?.fat ?? null,
-        days_logged: dd.length, avg_kcal: avg('kcal'), avg_protein: avg('protein'), avg_carbs: avg('carbs'), avg_fat: avg('fat'),
+        kcal_week: t?.kcal_week ?? null, protein_target: t?.protein ?? null, carbs_target: t?.carbs ?? null, fat_target: t?.fat ?? null,
+        week_kcal: dd.reduce((a, b) => a + b.kcal, 0), days_logged: dd.length, avg_kcal: avg('kcal'), avg_protein: avg('protein'), avg_carbs: avg('carbs'), avg_fat: avg('fat'),
         sessions_set: ws.length, sessions_done: x.user_id === 'u1' ? 0 : done || (x.user_id === 'me' ? 0 : Math.min(ws.length, 2)), last_logged: last };
     });
   }
   const c = await client();
-  return must(await c.rpc('fp_burn_summary', { p_from: from, p_to: to })).map((r) => ({ ...r, avg_kcal: num(r.avg_kcal), avg_protein: num(r.avg_protein), avg_carbs: num(r.avg_carbs), avg_fat: num(r.avg_fat) }));
+  return must(await c.rpc('fp_burn_summary', { p_from: from, p_to: to })).map((r) => ({ ...r, week_kcal: num(r.week_kcal), avg_kcal: num(r.avg_kcal), avg_protein: num(r.avg_protein), avg_carbs: num(r.avg_carbs), avg_fat: num(r.avg_fat) }));
 }
 export async function burnConfig() {
   if (DEMO) return { ...demoFood().food.config };

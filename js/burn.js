@@ -32,15 +32,22 @@ export function init(helpers) { H = helpers; }
 let FDAY = todayIso();
 export async function foodTab() {
   const g0 = H.gen(), me = H.me();
-  const [tg, logs, plans] = await Promise.all([db.targets(me.user_id), db.foodLog(me.user_id, FDAY, FDAY), db.mealPlans(me.user_id, FDAY, FDAY)]);
+  const wMon = iso(monday(parseDay(FDAY))), wSun = iso(addDays(parseDay(wMon), 6));
+  const [tg, weekLogs, plans] = await Promise.all([db.targets(me.user_id), db.foodLog(me.user_id, wMon, wSun), db.mealPlans(me.user_id, FDAY, FDAY)]);
   if (g0 !== H.gen()) return;
-  const t = db.targetOn(tg, FDAY), eaten = sum(logs);
+  // Calories are a weekly budget (Monday to Sunday); protein, carbs and fat are daily targets.
+  const t = db.targetOn(tg, wMon), logs = weekLogs.filter((l) => l.day === FDAY), eaten = sum(logs);
+  const weekEaten = sum(weekLogs).kcal, before = sum(weekLogs.filter((l) => l.day < FDAY)).kcal;
+  const daysLeft = 7 - Math.round((parseDay(FDAY) - parseDay(wMon)) / 864e5); // including this day
+  const perDay = t ? Math.max(0, Math.round((t.kcal_week - before) / daysLeft)) : null;
+  const wdays = [...Array(7)].map((_, i) => { const d = iso(addDays(parseDay(wMon), i)); return { d, kcal: sum(weekLogs.filter((l) => l.day === d)).kcal }; });
+  const guide = t ? t.kcal_week / 7 : 0, top = Math.max(guide * 1.4, ...wdays.map((x) => x.kcal), 1);
   const isToday = FDAY === todayIso();
   const bar = (label, have, want, unit = 'g') => {
     const pct = want ? Math.min(100, (have / want) * 100) : 0, over = want && have > want * 1.05;
     return `<div class="mbar ${over ? 'over' : ''}"><div class="mtop"><span>${label}</span><b>${r0(have)}${want ? ` / ${r0(want)}` : ''}${unit}</b></div><i style="--w:${pct}%"></i></div>`;
   };
-  const left = t ? t.kcal - eaten.kcal : null;
+  const left = t ? t.kcal_week - weekEaten : null;
   const loggedPlan = new Set(logs.map((l) => l.plan_id).filter(Boolean));
   $('#pane').innerHTML = `
     <div class="nday" role="group" aria-label="Day">
@@ -50,8 +57,11 @@ export async function foodTab() {
       ${isToday ? '' : '<button class="ib" data-d="0">Today</button>'}
     </div>
     <section class="panel nsum">
-      ${t ? `<div class="kleft ${left < 0 ? 'over' : ''}"><b>${kc(Math.abs(left))}</b><span>${left < 0 ? 'kcal over' : 'kcal left'}</span><small>${kc(eaten.kcal)} eaten of ${kc(t.kcal)}</small></div>
-        <div class="mbars">${bar('Protein', eaten.protein, t.protein)}${bar('Carbs', eaten.carbs, t.carbs)}${bar('Fat', eaten.fat, t.fat)}</div>
+      ${t ? `<div class="kleft ${left < 0 ? 'over' : ''}"><b>${kc(Math.abs(left))}</b><span>${left < 0 ? 'kcal over this week' : 'kcal left this week'}</span>
+          <small>${kc(weekEaten)} eaten of ${kc(t.kcal_week)} for the week</small>
+          <small class="today">${isToday ? 'Today' : esc(dayLabel(parseDay(FDAY)))}: <b>${kc(eaten.kcal)}</b> eaten${left > 0 && daysLeft > 0 ? ` · about ${kc(perDay)} a day keeps you on track` : ''}</small></div>
+        <div class="mbars">${bar('Protein', eaten.protein, t.protein)}${bar('Carbs', eaten.carbs, t.carbs)}${bar('Fat', eaten.fat, t.fat)}
+          <div class="wkbars" aria-label="Calories each day this week">${wdays.map((x) => `<div class="${x.d === FDAY ? 'on' : ''}${x.d > todayIso() ? ' future' : ''}"><i style="--h:${Math.round(x.kcal / top * 100)}"></i><span>${parseDay(x.d).toLocaleDateString('en-GB', { weekday: 'narrow' })}</span></div>`).join('')}<em style="--g:${Math.round(guide / top * 100)}" title="Weekly budget ÷ 7"></em></div></div>
         ${t.note ? `<p class="cnote"><span class="lab">From your coach</span>${esc(t.note)}</p>` : ''}`
       : `<div class="kleft"><b>${kc(eaten.kcal)}</b><span>kcal eaten</span><small>Your coach hasn't set your targets yet.</small></div>
         <div class="mbars">${bar('Protein', eaten.protein, 0)}${bar('Carbs', eaten.carbs, 0)}${bar('Fat', eaten.fat, 0)}</div>`}
@@ -199,12 +209,15 @@ function editSheet(item) {
 // ============================================================================
 // Coaches and admins: The Burn dashboard
 // ============================================================================
-let BEND = iso(addDays(new Date(), -1)), CLIENT = null, PDAY = todayIso(), CFG = null, SHOWCFG = false;
+let BWEEK = iso(monday()), CLIENT = null, PDAY = todayIso(), CWEEK = iso(monday()), CFG = null, SHOWCFG = false;
+// Days of a week (from its Monday) that have started, so this week isn't judged on days still to come.
+const daysIn = (mon) => Math.max(1, Math.min(7, Math.floor((parseDay(todayIso()) - parseDay(mon)) / 864e5) + 1));
 const LEVEL = { g: 'On track', a: 'Keep an eye', r: 'Needs attention', n: 'No data' };
 function rate(row, cfg, days) {
   const c = {};
-  if (!row.kcal_target || row.avg_kcal == null) c.kcal = 'n';
-  else { const off = Math.abs(row.avg_kcal - row.kcal_target) / row.kcal_target * 100; c.kcal = off <= cfg.kcal_green ? 'g' : off <= cfg.kcal_amber ? 'a' : 'r'; }
+  // Calories: the average on logged days against the weekly budget spread over 7 days.
+  if (!row.kcal_week || row.avg_kcal == null) c.kcal = 'n';
+  else { const day = row.kcal_week / 7, off = Math.abs(row.avg_kcal - day) / day * 100; c.kcal = off <= cfg.kcal_green ? 'g' : off <= cfg.kcal_amber ? 'a' : 'r'; }
   if (!row.protein_target || row.avg_protein == null) c.protein = 'n';
   else { const pct = row.avg_protein / row.protein_target * 100; c.protein = pct >= cfg.protein_green ? 'g' : pct >= cfg.protein_amber ? 'a' : 'r'; }
   const dg = Math.round(cfg.days_green * days / 7), da = Math.round(cfg.days_amber * days / 7);
@@ -213,46 +226,45 @@ function rate(row, cfg, days) {
   else { const pct = row.sessions_done / row.sessions_set * 100; c.sessions = pct >= cfg.sessions_green ? 'g' : pct >= cfg.sessions_amber ? 'a' : 'r'; }
   const vals = Object.values(c);
   c.all = vals.includes('r') ? 'r' : vals.includes('a') ? 'a' : vals.every((v) => v === 'n') ? 'n' : 'g';
-  if (!row.kcal_target) c.all = c.all === 'g' ? 'a' : c.all; // no targets set yet is worth a look
+  if (!row.kcal_week) c.all = c.all === 'g' ? 'a' : c.all; // no targets set yet is worth a look
   return c;
 }
 const dot = (lvl, label = LEVEL[lvl]) => `<span class="dot ${lvl}" title="${esc(label)}"><span class="sr">${esc(label)}</span></span>`;
 
 export async function burnTab() {
   if (CLIENT) return clientView();
-  const g0 = H.gen(), from = iso(addDays(parseDay(BEND), -6));
-  const [rows, cfg] = await Promise.all([db.burnSummary(from, BEND), db.burnConfig()]);
+  const g0 = H.gen(), to = iso(addDays(parseDay(BWEEK), 6)), nDays = daysIn(BWEEK), thisWeek = BWEEK === iso(monday());
+  const [rows, cfg] = await Promise.all([db.burnSummary(BWEEK, to), db.burnConfig()]);
   if (g0 !== H.gen()) return;
   CFG = cfg;
   const order = { r: 0, a: 1, n: 2, g: 3 };
-  const rated = rows.map((r) => ({ r, c: rate(r, cfg, 7) })).sort((a, b) => order[a.c.all] - order[b.c.all] || String(a.r.name || a.r.email).localeCompare(b.r.name || b.r.email));
+  const rated = rows.map((r) => ({ r, c: rate(r, cfg, nDays) })).sort((a, b) => order[a.c.all] - order[b.c.all] || String(a.r.name || a.r.email).localeCompare(b.r.name || b.r.email));
   const count = (l) => rated.filter((x) => x.c.all === l).length;
   const isAdmin = H.me().role === 'admin';
-  const yesterday = iso(addDays(new Date(), -1));
   $('#pane').innerHTML = `
-    <p class="hint" style="margin-bottom:14px">Everyone on The Burn, worst first, for the 7 days to ${esc(dayLabel(parseDay(BEND)))}. Averages are over the days they logged food. Tap a client to set targets, see their food and write their meal plan.</p>
+    <p class="hint" style="margin-bottom:14px">Everyone on The Burn, worst first, for the week of ${esc(dayLabel(parseDay(BWEEK)))}${thisWeek ? ` (${nDays} day${nDays > 1 ? 's' : ''} in so far)` : ''}. Calories are a weekly budget; the colour compares their average on logged days with the budget ÷ 7. Tap a client to set targets, see their food and write their meal plan.</p>
     <div class="formrow" style="justify-content:space-between;margin-bottom:14px">
-      <div class="formrow"><button class="ib" data-w="-7" aria-label="Previous 7 days">‹ Earlier</button><button class="ib" data-w="7" ${BEND >= yesterday ? 'disabled' : ''}>Later ›</button>${BEND !== yesterday ? '<button class="ib" data-w="0">Latest</button>' : ''}</div>
+      <div class="formrow"><button class="ib" data-w="-7" aria-label="Previous week">‹ Earlier</button><button class="ib" data-w="7" ${thisWeek ? 'disabled' : ''}>Later ›</button>${thisWeek ? '' : '<button class="ib" data-w="0">This week</button>'}</div>
       <div class="legend">${dot('r')} ${count('r')} need attention ${dot('a')} ${count('a')} keep an eye ${dot('g')} ${count('g')} on track</div>
     </div>
     ${rated.length ? `<div class="bgrid">${rated.map(({ r, c }) => `<button type="button" class="bcard lvl-${c.all}" data-u="${esc(r.user_id)}">
       <div class="bhead"><span class="bname">${dot(c.all)}<b>${esc(r.name || r.email)}</b></span><small>${r.last_logged ? `last logged ${esc(dayLabel(parseDay(r.last_logged)))}` : 'nothing logged yet'}</small></div>
       <div class="bstats">
-        <div class="bst ${c.kcal}"><span>Calories</span><b>${r.avg_kcal != null ? kc(r.avg_kcal) : '–'}</b><small>${r.kcal_target ? `target ${kc(r.kcal_target)}${r.avg_kcal != null ? ` · ${r.avg_kcal >= r.kcal_target ? '+' : ''}${Math.round((r.avg_kcal - r.kcal_target) / r.kcal_target * 100)}%` : ''}` : 'no target set'}</small></div>
+        <div class="bst ${c.kcal}"><span>Calories</span><b>${kc(r.week_kcal || 0)}</b><small>${r.kcal_week ? `of ${kc(r.kcal_week)}${r.avg_kcal != null ? ` · ${kc(r.avg_kcal)}/day (${r.avg_kcal >= r.kcal_week / 7 ? '+' : ''}${Math.round((r.avg_kcal - r.kcal_week / 7) / (r.kcal_week / 7) * 100)}%)` : ''}` : 'no target set'}</small></div>
         <div class="bst ${c.protein}"><span>Protein</span><b>${r.avg_protein != null ? r0(r.avg_protein) + 'g' : '–'}</b><small>${r.protein_target ? `target ${r.protein_target}g${r.avg_protein != null ? ` · ${Math.round(r.avg_protein / r.protein_target * 100)}%` : ''}` : 'no target set'}</small></div>
-        <div class="bst ${c.days}"><span>Food logged</span><b>${r.days_logged}/7</b><small>days</small></div>
+        <div class="bst ${c.days}"><span>Food logged</span><b>${r.days_logged}/${nDays}</b><small>days</small></div>
         <div class="bst ${c.sessions}"><span>Sessions</span><b>${r.sessions_set ? `${r.sessions_done}/${r.sessions_set}` : '–'}</b><small>${r.sessions_set ? 'scores logged' : 'none tracked'}</small></div>
       </div></button>`).join('')}</div>`
     : '<p class="hint">Nobody is on a nutrition programme yet. Admins add people under Programmes → The Burn → Who is on it.</p>'}
     <details class="panel cfg" ${SHOWCFG ? 'open' : ''}><summary>How the colours work${isAdmin ? ' (change them)' : ''}</summary>
       <form id="cfg" novalidate><div class="cfgrid">
-        ${[['kcal', 'Calories: average within this % of target', '%'], ['protein', 'Protein: average at least this % of target', '%'], ['days', 'Food logged: days out of 7', 'days'], ['sessions', 'Sessions: % of tracked Burn sessions with a score', '%']].map(([k, l, u]) => `
+        ${[['kcal', 'Calories: average a day within this % of the weekly budget ÷ 7', '%'], ['protein', 'Protein: average at least this % of the daily target', '%'], ['days', 'Food logged: days out of 7 (scaled for a week in progress)', 'days'], ['sessions', 'Sessions: % of tracked Burn sessions with a score', '%']].map(([k, l, u]) => `
           <div class="cfrow"><span>${l}</span><label>${dot('g')}<input id="cf-${k}g" inputmode="numeric" value="${cfg[k + '_green']}" ${isAdmin ? '' : 'disabled'}> ${u}</label><label>${dot('a')}<input id="cf-${k}a" inputmode="numeric" value="${cfg[k + '_amber']}" ${isAdmin ? '' : 'disabled'}> ${u}</label></div>`).join('')}
       </div><p class="hint">Anything worse than amber is red. A client with no targets set shows amber until you set them.</p>
       ${isAdmin ? '<button class="btn sm">Save colours</button>' : ''}</form></details>`;
   $('#pane').onclick = (e) => {
-    const w = e.target.closest('[data-w]'); if (w) { BEND = w.dataset.w === '0' ? yesterday : iso(addDays(parseDay(BEND), +w.dataset.w)); if (BEND > yesterday) BEND = yesterday; return burnTab(); }
-    const c = e.target.closest('[data-u]'); if (c) { CLIENT = rated.find((x) => x.r.user_id === c.dataset.u).r; PDAY = todayIso(); window.scrollTo(0, 0); return burnTab(); }
+    const w = e.target.closest('[data-w]'); if (w) { BWEEK = w.dataset.w === '0' ? iso(monday()) : iso(addDays(parseDay(BWEEK), +w.dataset.w)); if (BWEEK > iso(monday())) BWEEK = iso(monday()); return burnTab(); }
+    const c = e.target.closest('[data-u]'); if (c) { CLIENT = rated.find((x) => x.r.user_id === c.dataset.u).r; PDAY = todayIso(); CWEEK = BWEEK; window.scrollTo(0, 0); return burnTab(); }
   };
   $('details.cfg').ontoggle = (e) => { SHOWCFG = e.target.open; };
   $('#cfg').onsubmit = async (e) => {
@@ -268,29 +280,31 @@ export async function burnTab() {
 // ---------- One client ----------
 async function clientView() {
   const g0 = H.gen(), c = CLIENT, u = c.user_id;
-  const wkFrom = iso(addDays(new Date(), -6)), wkTo = todayIso();
+  const wkFrom = CWEEK, wkTo = iso(addDays(parseDay(CWEEK), 6));
   const pMon = monday(parseDay(PDAY)), pFrom = iso(pMon), pTo = iso(addDays(pMon, 6));
   const [tg, logs, plans, others] = await Promise.all([db.targets(u), db.foodLog(u, wkFrom, wkTo), db.mealPlans(u, pFrom, pTo), db.burnSummary(wkFrom, wkTo)]);
   if (g0 !== H.gen()) return;
-  const t = db.targetOn(tg, todayIso());
-  const days = [...Array(7)].map((_, i) => iso(addDays(new Date(), -i)));
+  const t = db.targetOn(tg, iso(monday())), tw = db.targetOn(tg, CWEEK);
+  const days = [...Array(7)].map((_, i) => iso(addDays(parseDay(CWEEK), i))).filter((d) => d <= todayIso());
+  const wkTot = sum(logs), wkLvl = (() => { if (!tw || !logs.length) return 'n'; const n = new Set(logs.map((l) => l.day)).size, avg = wkTot.kcal / n, d = tw.kcal_week / 7, off = Math.abs(avg - d) / d * 100; return off <= (CFG?.kcal_green ?? 10) ? 'g' : off <= (CFG?.kcal_amber ?? 20) ? 'a' : 'r'; })();
   const dayPlans = plans.filter((p) => p.day === PDAY);
-  const dayClass = (tot, tday) => { if (!tday || !tot.kcal) return 'n'; const off = Math.abs(tot.kcal - tday.kcal) / tday.kcal * 100; return off <= (CFG?.kcal_green ?? 10) ? 'g' : off <= (CFG?.kcal_amber ?? 20) ? 'a' : 'r'; };
   $('#pane').innerHTML = `
     <div class="formrow" style="justify-content:space-between;margin-bottom:14px"><button class="btn sm ghost" id="back">‹ All Burn clients</button><span class="hint">${esc(c.programmes || 'The Burn')}${c.email ? ' · ' + esc(c.email) : ''}</span></div>
     <h2 class="cname">${esc(c.name || c.email)}</h2>
     <div class="split">
-      <form class="panel" id="tg" novalidate><h3 class="grp" style="margin-top:0">Daily targets</h3>
-        ${t ? `<p class="hint">Now: <b>${kc(t.kcal)} kcal</b> · P ${t.protein}g · C ${t.carbs}g · F ${t.fat}g, from ${esc(dayLabel(parseDay(t.starts_on)))}.</p>` : '<p class="hint">No targets yet. They see "Your coach hasn\'t set your targets yet" until you do.</p>'}
-        <div class="four">${[['kcal', 'Calories'], ['protein', 'Protein g'], ['carbs', 'Carbs g'], ['fat', 'Fat g']].map(([k, l]) => `<div class="field"><label for="tg-${k}">${l}</label><input id="tg-${k}" inputmode="numeric" value="${t ? t[k] : ''}"></div>`).join('')}</div>
+      <form class="panel" id="tg" novalidate><h3 class="grp" style="margin-top:0">Targets</h3>
+        ${t ? `<p class="hint">This week: <b>${kc(t.kcal_week)} kcal for the week</b> (about ${kc(t.kcal_week / 7)} a day) · P ${t.protein}g · C ${t.carbs}g · F ${t.fat}g a day, since the week of ${esc(dayLabel(parseDay(t.starts_on)))}.</p>` : '<p class="hint">No targets yet. They see "Your coach hasn\'t set your targets yet" until you do.</p>'}
+        <div class="four">${[['kcal_week', 'Calories a week'], ['protein', 'Protein g a day'], ['carbs', 'Carbs g a day'], ['fat', 'Fat g a day']].map(([k, l]) => `<div class="field"><label for="tg-${k}">${l}</label><input id="tg-${k}" inputmode="numeric" value="${t ? t[k] : ''}"></div>`).join('')}</div>
         <p class="hint" id="tg-calc"></p>
-        <div class="two"><div class="field"><label for="tg-from">Starting</label><input id="tg-from" type="date" value="${todayIso()}"></div>
+        <div class="two"><div class="field"><label for="tg-from">Starting the week of</label><select id="tg-from">${[0, 1, 2, 3].map((n) => { const d = iso(addDays(monday(), n * 7)); return `<option value="${d}">${n === 0 ? 'This week' : n === 1 ? 'Next week' : 'Week'} (${esc(dayLabel(parseDay(d)))})</option>`; }).join('')}</select></div>
           <div class="field"><label for="tg-note">Note for them (optional)</label><input id="tg-note" maxlength="300" value="${esc(t?.note || '')}" placeholder="Hit protein first"></div></div>
         <div class="formrow"><button class="btn sm">Save targets</button><button class="ib" type="button" id="tg-fill">Set calories from macros</button></div>
-        ${tg.length > 1 ? `<details><summary class="hint">Earlier targets</summary>${tg.slice(1).map((x) => `<div class="rw" data-t="${esc(x.id)}"><div class="txt"><b>${kc(x.kcal)} kcal · P ${x.protein} · C ${x.carbs} · F ${x.fat}</b><span>from ${esc(dayLabel(parseDay(x.starts_on)))}</span></div><div class="acts"><button class="ib" data-delt>Delete</button></div></div>`).join('')}</details>` : ''}
+        ${tg.length ? `<details><summary class="hint">All targets (${tg.length})</summary>${tg.map((x) => `<div class="rw" data-t="${esc(x.id)}"><div class="txt"><b>${kc(x.kcal_week)} kcal a week · P ${x.protein} · C ${x.carbs} · F ${x.fat}</b><span>from the week of ${esc(dayLabel(parseDay(x.starts_on)))}</span></div><div class="acts"><button class="ib" data-delt>Delete</button></div></div>`).join('')}</details>` : ''}
       </form>
-      <section class="panel"><h3 class="grp" style="margin-top:0">Last 7 days</h3>
-        ${days.map((d) => { const rows = logs.filter((l) => l.day === d), tot = sum(rows), td = db.targetOn(tg, d), cl = d === todayIso() ? 'n' : dayClass(tot, td); return `<details class="fday"><summary>${dot(rows.length ? cl : 'n', d === todayIso() ? 'Today is not over yet' : rows.length ? LEVEL[cl] : 'Nothing logged')}<b>${esc(d === todayIso() ? 'Today (so far)' : dayLabel(parseDay(d)))}</b><span>${rows.length ? `${kc(tot.kcal)}${td ? ` / ${kc(td.kcal)}` : ''} kcal · P ${r0(tot.protein)}${td ? `/${td.protein}` : ''}g` : 'nothing logged'}</span></summary>
+      <section class="panel"><div class="formrow" style="justify-content:space-between"><h3 class="grp" style="margin:0">Week of ${esc(dayLabel(parseDay(CWEEK)))}</h3>
+          <span class="formrow"><button class="ib" data-cw="-7" aria-label="Previous week">‹</button><button class="ib" data-cw="7" aria-label="Next week" ${CWEEK >= iso(monday()) ? 'disabled' : ''}>›</button></span></div>
+        <p class="wktot">${dot(wkLvl)}<b>${kc(wkTot.kcal)}</b>${tw ? ` of ${kc(tw.kcal_week)} kcal for the week` : ' kcal'}${tw && CWEEK === iso(monday()) ? ` · ${kc(Math.max(0, tw.kcal_week - wkTot.kcal))} left` : ''}</p>
+        ${days.slice().reverse().map((d) => { const rows = logs.filter((l) => l.day === d), tot = sum(rows), td = tw; const pOk = td && rows.length ? (tot.protein >= td.protein * (CFG?.protein_green ?? 90) / 100 ? 'g' : tot.protein >= td.protein * (CFG?.protein_amber ?? 75) / 100 ? 'a' : 'r') : 'n'; return `<details class="fday"><summary>${dot(d === todayIso() ? 'n' : pOk, d === todayIso() ? 'Today is not over yet' : rows.length ? 'Protein: ' + LEVEL[pOk] : 'Nothing logged')}<b>${esc(d === todayIso() ? 'Today (so far)' : dayLabel(parseDay(d)))}</b><span>${rows.length ? `${kc(tot.kcal)} kcal · P ${r0(tot.protein)}${td ? `/${td.protein}` : ''}g` : 'nothing logged'}</span></summary>
           ${rows.length ? MEALS.filter(([k]) => rows.some((r) => r.meal === k)).map(([k, l]) => `<div class="fdm"><span class="lab">${l}</span>${rows.filter((r) => r.meal === k).map((r) => `<div class="fdi"><span>${esc(r.name)}${r.grams ? ` (${g(r.grams)})` : ''}</span><small>${macroLine(r)}</small></div>`).join('')}</div>`).join('') : ''}</details>`; }).join('')}
       </section>
     </div>
@@ -299,7 +313,7 @@ async function clientView() {
       <div class="weekstrip">${[...Array(7)].map((_, i) => { const d = iso(addDays(pMon, i)), n = plans.filter((p) => p.day === d).length; return `<button type="button" class="${d === PDAY ? 'on' : ''}" data-day="${d}"><span>${parseDay(d).toLocaleDateString('en-GB', { weekday: 'short' })}</span><b>${parseDay(d).getDate()}</b><small>${n ? `${n} item${n > 1 ? 's' : ''}` : '–'}</small></button>`; }).join('')}</div>
       <div class="split" style="margin-top:14px"><div>
         ${dayPlans.length ? MEALS.filter(([k]) => dayPlans.some((p) => p.meal === k)).map(([k, l]) => `<div class="pmeal"><span class="lab">${l}</span>${dayPlans.filter((p) => p.meal === k).map((p) => `<div class="pitem" data-p="${esc(p.id)}"><div class="txt"><b>${esc(p.title)}</b>${p.details ? `<span>${esc(p.details)}</span>` : ''}${p.kcal != null ? `<small>${macroLine(p)}</small>` : ''}</div><span class="acts"><button class="ib" data-editp>Edit</button><button class="ib" data-delp>Delete</button></span></div>`).join('')}</div>`).join('')
-          + `<p class="hint">Day total: ${macroLine(sum(dayPlans))}${t ? ` · target ${kc(t.kcal)} kcal, P ${t.protein}g` : ''}</p>`
+          + `<p class="hint">Day total: ${macroLine(sum(dayPlans))}${t ? ` · budget about ${kc(t.kcal_week / 7)} kcal a day, P ${t.protein}g` : ''}</p>`
           : `<p class="hint">Nothing planned for ${esc(dayLabel(parseDay(PDAY), true))}.</p>`}
         <div class="copytools"><span class="lab">Copy</span>
           <div class="formrow"><button class="ib" type="button" id="cp-next">This week → next week</button><button class="ib" type="button" id="cp-dayweek">This day → rest of the week</button></div>
@@ -316,17 +330,18 @@ async function clientView() {
     </section>`;
 
   $('#back').onclick = () => { CLIENT = null; burnTab(); };
+  $$('[data-cw]').forEach((b) => (b.onclick = () => { CWEEK = iso(addDays(parseDay(CWEEK), +b.dataset.cw)); if (CWEEK > iso(monday())) CWEEK = iso(monday()); clientView(); }));
   // Targets
-  const calc = () => { const v = (k) => parseFloat($('#tg-' + k).value) || 0; const k = Math.round(v('protein') * 4 + v('carbs') * 4 + v('fat') * 9); $('#tg-calc').textContent = k ? `Macros add up to ${kc(k)} kcal${v('kcal') ? (Math.abs(k - v('kcal')) > 50 ? ` (${v('kcal') > k ? 'under' : 'over'} the calorie target by ${kc(Math.abs(k - v('kcal')))})` : ', matches the calories') : ''}.` : ''; return k; };
-  for (const k of ['kcal', 'protein', 'carbs', 'fat']) $('#tg-' + k).oninput = calc; calc();
-  $('#tg-fill').onclick = () => { const k = calc(); if (k) { $('#tg-kcal').value = k; calc(); } };
+  // Macros are per day, calories per week: 7 days of the macros, at 4/4/9 kcal per gram.
+  const calc = () => { const v = (k) => parseFloat($('#tg-' + k).value) || 0, wk = v('kcal_week'); const k = Math.round((v('protein') * 4 + v('carbs') * 4 + v('fat') * 9) * 7); $('#tg-calc').textContent = k ? `A week of these macros is ${kc(k)} kcal (${kc(k / 7)} a day)${wk ? (Math.abs(k - wk) > 350 ? `, ${wk > k ? 'under' : 'over'} the weekly calories by ${kc(Math.abs(k - wk))}` : ', which matches the weekly calories') : ''}.` : (wk ? `About ${kc(wk / 7)} a day.` : ''); return k; };
+  for (const k of ['kcal_week', 'protein', 'carbs', 'fat']) $('#tg-' + k).oninput = calc; calc();
+  $('#tg-fill').onclick = () => { const k = calc(); if (k) { $('#tg-kcal_week').value = k; calc(); } };
   $('#tg').onsubmit = async (e) => {
     e.preventDefault(); const v = (k) => parseInt($('#tg-' + k).value, 10);
-    const row = { user_id: u, starts_on: $('#tg-from').value, kcal: v('kcal'), protein: v('protein'), carbs: v('carbs'), fat: v('fat'), note: $('#tg-note').value.trim() || null };
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(row.starts_on)) return H.flash('Choose the date these start.');
-    if (!(row.kcal >= 800 && row.kcal <= 6000)) return H.flash('Calories need to be between 800 and 6000.');
+    const row = { user_id: u, starts_on: $('#tg-from').value, kcal_week: v('kcal_week'), protein: v('protein'), carbs: v('carbs'), fat: v('fat'), note: $('#tg-note').value.trim() || null };
+    if (!(row.kcal_week >= 5600 && row.kcal_week <= 42000)) return H.flash('Weekly calories need to be between 5,600 and 42,000 (800 to 6,000 a day).');
     if ([row.protein, row.carbs, row.fat].some((x) => !(x >= 0))) return H.flash('Fill in protein, carbs and fat in grams.');
-    try { await db.saveTarget(row); H.flash(`Targets saved from ${dayLabel(parseDay(row.starts_on))}.`); clientView(); } catch (ex) { H.flash(H.nice(ex.message)); }
+    try { await db.saveTarget(row); H.flash(`Targets saved from the week of ${dayLabel(parseDay(row.starts_on))}.`); clientView(); } catch (ex) { H.flash(H.nice(ex.message)); }
   };
   $('#tg').onclick = async (e) => { const d = e.target.closest('[data-delt]'); if (d && H.armed(d)) { try { await db.deleteTarget(d.closest('[data-t]').dataset.t); clientView(); } catch (ex) { H.flash(H.nice(ex.message)); } } };
   // Plan day navigation
