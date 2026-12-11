@@ -93,6 +93,24 @@ This is enforced by the database, not just hidden on screen: `fp_revealed`, `fp_
 
 Coaches write Burn sessions on the Programming tab like any other, choosing The Burn as the programme.
 
+## The Burn: nutrition
+
+Programmes with **nutrition** switched on (The Burn) give their members a **Nutrition** tab, and give
+coaches and admins a **The Burn** tab on the website. Nobody else sees any of it: the database only
+returns targets, meal plans and food logs to the member themselves (while they are on The Burn and
+active) and to staff. See `supabase/005_burn_nutrition.sql`.
+
+- **Members:** today's calories left and protein/carbs/fat against their targets, their coach's plan
+  for the day (log a planned meal in one tap), and a food log by meal. Add food by searching Open Food
+  Facts, by barcode (native camera scanner in the app; the browser's own reader on Chrome/Android, or
+  typing the number), from recent foods, or with quick add.
+- **Coaches:** every Burn client in green, amber or red for the last 7 days (calories against target,
+  protein, days logged, Burn sessions with a score), worst first. Tap a client to set targets from a
+  date, see each day's food, and write their meal plan, with copy tools (week to next week, a day to the
+  rest of the week, a week to another client). Admins set where green and amber stop.
+- Food lookups go straight from the browser or app to Open Food Facts (`js/food.js`); the app's scanner
+  is `@capacitor/barcode-scanner`, bundled by `mobile/scripts/native.js`.
+
 ## Members portal
 
 Everyone signs in at `app.html`. New accounts wait until an admin switches them on (People

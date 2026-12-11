@@ -69,7 +69,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a profile photo so the coaches can put a face to your name.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Take a profile photo so the coaches can put a face to your name.</string>
+	<string>Take a profile photo so the coaches can put a face to your name, and scan food barcodes for your food log.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 </dict>

@@ -339,3 +339,159 @@ export async function setPerson(userId, role, status, trackIds) {
   if (DEMO) { const s = demo(); Object.assign(s.portal.people.find((p) => p.user_id === userId), { role, status, tracks: trackIds }); return dsave(s); }
   const c = await client(); must(await c.rpc('fp_set_person', { p_user: userId, p_role: role, p_status: status, p_tracks: trackIds }));
 }
+
+// ---------- Nutrition for The Burn ----------
+// Only members on a programme with nutrition switched on (The Burn) get any of this; the
+// database enforces it (supabase/005_burn_nutrition.sql). Coaches and admins see everyone.
+const num = (v) => (v == null ? null : Number(v));
+const foodRow = (r) => ({ ...r, grams: num(r.grams), kcal: num(r.kcal), protein: num(r.protein), carbs: num(r.carbs), fat: num(r.fat) });
+const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'];
+function demoFood() {
+  const s = demo();
+  if (!s.food) {
+    const t2 = s.portal.tracks.find((t) => t.id === 't2'); if (t2) t2.nutrition = true;
+    const today = new Date(), d = (n) => iso(addDays(today, n));
+    const clients = ['me', 'u0', 'u1', 'u2'];
+    const targets = [
+      { id: 'tg1', user_id: 'me', starts_on: d(-14), kcal: 1800, protein: 150, carbs: 170, fat: 60, note: 'Week 1 to 3. Hit protein first.' },
+      { id: 'tg2', user_id: 'u0', starts_on: d(-14), kcal: 2300, protein: 180, carbs: 240, fat: 70, note: '' },
+      { id: 'tg3', user_id: 'u1', starts_on: d(-14), kcal: 1650, protein: 130, carbs: 160, fat: 55, note: '' },
+      { id: 'tg4', user_id: 'u2', starts_on: d(-14), kcal: 2000, protein: 160, carbs: 200, fat: 65, note: '' },
+    ];
+    const foods = [['Porridge oats with milk', 'breakfast', 60, 380, 16, 58, 9], ['Greek yoghurt', 'breakfast', 170, 160, 17, 6, 8], ['Chicken wrap', 'lunch', null, 520, 38, 52, 16],
+      ['Tuna salad', 'lunch', null, 410, 36, 18, 20], ['Salmon, rice and greens', 'dinner', null, 640, 42, 62, 22], ['Chilli con carne', 'dinner', null, 590, 40, 55, 21],
+      ['Protein bar', 'snacks', 60, 210, 20, 22, 7], ['Banana', 'snacks', 120, 107, 1.3, 27, 0.4]];
+    const log = [];
+    // Each sample client logs a different amount, so the dashboard shows green, amber and red.
+    const pattern = { me: [1, 1, 1, 1, 1, 1, 1], u0: [1, 1, 0, 1, 1, 1, 1], u1: [1, 0, 0, 1, 0, 1, 0], u2: [1, 1, 1, 1, 1, 1, 0] };
+    const scale = { me: 0.97, u0: 1.18, u1: 0.8, u2: 1.02 };
+    for (const u of clients) for (let back = 7; back >= 0; back--) {
+      if (back > 0 && !pattern[u][7 - back]) continue;
+      const day = d(-back), pick = back === 0 ? foods.slice(0, 3) : foods.filter((_, i) => (i + back) % 2 === 0 || i === 4);
+      for (const [name, meal, grams, kcal, protein, carbs, fat] of pick) {
+        const k = scale[u] * (back === 0 ? 1 : 1.1);
+        log.push({ id: uid(), user_id: u, day, meal, name, brand: null, barcode: null, grams, kcal: Math.round(kcal * k), protein: Math.round(protein * k), carbs: Math.round(carbs * k), fat: Math.round(fat * k), per100: null, plan_id: null, created_at: new Date().toISOString() });
+      }
+    }
+    const plan = (day, meal, title, details, kcal, protein, carbs, fat, sort) => ({ id: uid(), user_id: 'me', day, meal, title, details, kcal, protein, carbs, fat, sort });
+    const plans = [];
+    for (const n of [0, 1]) plans.push(
+      plan(d(n), 'breakfast', 'Overnight oats with berries', '50g oats, 150ml semi-skimmed milk, 100g Greek yoghurt, handful of berries', 420, 30, 55, 9, 1),
+      plan(d(n), 'lunch', 'Chicken and rice bowl', '150g chicken breast, 125g cooked rice, peppers, sweet chilli', 520, 45, 60, 10, 2),
+      plan(d(n), 'dinner', 'Lean beef chilli', '150g 5% beef mince, kidney beans, chopped tomatoes, 100g rice', 610, 48, 62, 16, 3),
+      plan(d(n), 'snacks', 'Protein shake and an apple', '', 220, 26, 24, 3, 4));
+    s.food = { targets, log, plans, config: { kcal_green: 10, kcal_amber: 20, protein_green: 90, protein_amber: 75, days_green: 6, days_amber: 4, sessions_green: 100, sessions_amber: 75 } };
+    demoWrite(s);
+  }
+  return s;
+}
+/** Whether the signed-in person gets the Nutrition tab: a member on a programme with nutrition
+ * switched on. Members only ever get the programmes they are on, so their list is enough. Coaches and
+ * admins get the Burn dashboard instead. */
+export async function hasNutrition(tracksList) {
+  if (staff()) return false;
+  if (DEMO) { demoFood(); const p = demo().portal; return p.tracks.some((t) => t.nutrition && demoOnTrack(p, t)); }
+  return (tracksList || []).some((t) => t.nutrition);
+}
+export async function targets(userId = ME.user_id) {
+  const me = DEMO ? (userId === ME.user_id ? 'me' : userId) : userId;
+  if (DEMO) return demoFood().food.targets.filter((t) => t.user_id === me).sort((a, b) => b.starts_on.localeCompare(a.starts_on));
+  const c = await client();
+  return must(await c.from('fp_targets').select('*').eq('user_id', userId).order('starts_on', { ascending: false }));
+}
+export const targetOn = (list, day) => list.find((t) => t.starts_on <= day) || null;
+export async function saveTarget(row) {
+  if (DEMO) { const s = demoFood(), a = s.food.targets, same = a.find((t) => t.user_id === row.user_id && t.starts_on === row.starts_on); if (same) Object.assign(same, row); else a.push({ id: uid(), ...row }); return dsave(s); }
+  const c = await client(); must(await c.from('fp_targets').upsert(row, { onConflict: 'user_id,starts_on' }));
+}
+export async function deleteTarget(id) {
+  if (DEMO) { const s = demoFood(); s.food.targets = s.food.targets.filter((t) => t.id !== id); return dsave(s); }
+  const c = await client(); must(await c.from('fp_targets').delete().eq('id', id));
+}
+export async function foodLog(userId, from, to) {
+  if (DEMO) { const u = userId === ME.user_id ? 'me' : userId; return demoFood().food.log.filter((f) => f.user_id === u && f.day >= from && f.day <= to); }
+  const c = await client();
+  return must(await c.from('fp_food_log').select('*').eq('user_id', userId).gte('day', from).lte('day', to).order('created_at')).map(foodRow);
+}
+export async function addFood(row) {
+  if (DEMO) { const s = demoFood(); s.food.log.push({ id: uid(), user_id: 'me', created_at: new Date().toISOString(), brand: null, barcode: null, grams: null, per100: null, plan_id: null, ...row }); return dsave(s); }
+  const c = await client(); must(await c.from('fp_food_log').insert({ ...row, user_id: ME.user_id }));
+}
+export async function updateFood(id, patch) {
+  if (DEMO) { const s = demoFood(), f = s.food.log.find((x) => x.id === id); if (f) Object.assign(f, patch); return dsave(s); }
+  const c = await client(); must(await c.from('fp_food_log').update(patch).eq('id', id));
+}
+export async function deleteFood(id) {
+  if (DEMO) { const s = demoFood(); s.food.log = s.food.log.filter((x) => x.id !== id); return dsave(s); }
+  const c = await client(); must(await c.from('fp_food_log').delete().eq('id', id));
+}
+/** The member's own recent foods, newest first, one of each, for quick re-logging. */
+export async function recentFoods(limit = 25) {
+  const from = iso(addDays(new Date(), -60)), rows = await foodLog(ME.user_id, from, iso(addDays(new Date(), 1)));
+  const seen = new Set(), out = [];
+  for (const r of rows.slice().reverse()) { const k = (r.barcode || '') + '|' + r.name.toLowerCase(); if (seen.has(k)) continue; seen.add(k); out.push(r); if (out.length >= limit) break; }
+  return out;
+}
+export async function mealPlans(userId, from, to) {
+  if (DEMO) { const u = userId === ME.user_id ? 'me' : userId; return demoFood().food.plans.filter((p) => p.user_id === u && p.day >= from && p.day <= to).sort((a, b) => a.day.localeCompare(b.day) || MEALS.indexOf(a.meal) - MEALS.indexOf(b.meal) || a.sort - b.sort); }
+  const c = await client();
+  return must(await c.from('fp_meal_plans').select('*').eq('user_id', userId).gte('day', from).lte('day', to).order('day').order('sort'))
+    .map((r) => ({ ...r, kcal: num(r.kcal), protein: num(r.protein), carbs: num(r.carbs), fat: num(r.fat) }))
+    .sort((a, b) => a.day.localeCompare(b.day) || MEALS.indexOf(a.meal) - MEALS.indexOf(b.meal) || a.sort - b.sort);
+}
+export async function saveMealPlan(row) {
+  if (DEMO) { const s = demoFood(), a = s.food.plans; if (row.id) Object.assign(a.find((p) => p.id === row.id) || {}, row); else a.push({ id: uid(), sort: Date.now(), ...row }); return dsave(s); }
+  const c = await client(); const { id, ...rest } = row;
+  must(await (id ? c.from('fp_meal_plans').update(rest).eq('id', id) : c.from('fp_meal_plans').insert({ sort: Math.floor(Date.now() / 1000), ...rest })));
+}
+export async function deleteMealPlan(id) {
+  if (DEMO) { const s = demoFood(); s.food.plans = s.food.plans.filter((p) => p.id !== id); return dsave(s); }
+  const c = await client(); must(await c.from('fp_meal_plans').delete().eq('id', id));
+}
+/** Copies meal-plan items onto other dates or another client. pairs: [{from: day, to: day}]. */
+export async function copyMealPlans(fromUser, toUser, pairs, replace = false) {
+  const days = pairs.map((p) => p.from).sort(), src = await mealPlans(fromUser, days[0], days[days.length - 1]);
+  const rows = [];
+  for (const { from, to } of pairs) for (const p of src.filter((x) => x.day === from))
+    rows.push({ user_id: toUser, day: to, meal: p.meal, title: p.title, details: p.details, kcal: p.kcal, protein: p.protein, carbs: p.carbs, fat: p.fat, sort: p.sort });
+  const targetsDays = pairs.map((p) => p.to);
+  if (DEMO) {
+    const s = demoFood();
+    if (replace) s.food.plans = s.food.plans.filter((p) => !(p.user_id === toUser && targetsDays.includes(p.day)));
+    s.food.plans.push(...rows.map((r) => ({ id: uid(), ...r }))); dsave(s); return rows.length;
+  }
+  const c = await client();
+  if (replace) must(await c.from('fp_meal_plans').delete().eq('user_id', toUser).in('day', targetsDays));
+  if (rows.length) must(await c.from('fp_meal_plans').insert(rows));
+  return rows.length;
+}
+/** Coaches: one row per Burn client with their target and how the period went. */
+export async function burnSummary(from, to) {
+  if (DEMO) {
+    const s = demoFood(), p = s.portal, f = s.food;
+    const nut = p.tracks.filter((t) => t.nutrition).map((t) => t.id);
+    return p.people.filter((x) => x.status === 'active' && x.tracks.some((t) => nut.includes(t))).map((x) => {
+      const t = targetOn(f.targets.filter((g) => g.user_id === x.user_id).sort((a, b) => b.starts_on.localeCompare(a.starts_on)), to);
+      const logs = f.log.filter((l) => l.user_id === x.user_id && l.day >= from && l.day <= to);
+      const byDay = {}; for (const l of logs) { const d = (byDay[l.day] ||= { kcal: 0, protein: 0, carbs: 0, fat: 0 }); for (const k of ['kcal', 'protein', 'carbs', 'fat']) d[k] += l[k]; }
+      const dd = Object.values(byDay), avg = (k) => (dd.length ? Math.round(dd.reduce((a, b) => a + b[k], 0) / dd.length) : null);
+      const ws = p.workouts.filter((w) => nut.includes(w.track_id) && w.tracked && w.published && w.day >= from && w.day <= to);
+      const done = ws.filter((w) => p.scores.some((sc) => sc.workout_id === w.id && sc.user === (x.user_id === 'me' ? 'me' : x.user_id))).length;
+      const last = f.log.filter((l) => l.user_id === x.user_id).map((l) => l.day).sort().pop() || null;
+      return { user_id: x.user_id, name: x.name.replace(' (you, in this demo)', ''), email: x.email, avatar_url: null, programmes: 'The Burn',
+        kcal_target: t?.kcal ?? null, protein_target: t?.protein ?? null, carbs_target: t?.carbs ?? null, fat_target: t?.fat ?? null,
+        days_logged: dd.length, avg_kcal: avg('kcal'), avg_protein: avg('protein'), avg_carbs: avg('carbs'), avg_fat: avg('fat'),
+        sessions_set: ws.length, sessions_done: x.user_id === 'u1' ? 0 : done || (x.user_id === 'me' ? 0 : Math.min(ws.length, 2)), last_logged: last };
+    });
+  }
+  const c = await client();
+  return must(await c.rpc('fp_burn_summary', { p_from: from, p_to: to })).map((r) => ({ ...r, avg_kcal: num(r.avg_kcal), avg_protein: num(r.avg_protein), avg_carbs: num(r.avg_carbs), avg_fat: num(r.avg_fat) }));
+}
+export async function burnConfig() {
+  if (DEMO) return { ...demoFood().food.config };
+  const c = await client(); return must(await c.from('fp_burn_config').select('*').eq('id', 1).maybeSingle()) || {};
+}
+export async function saveBurnConfig(cfg) {
+  if (DEMO) { const s = demoFood(); Object.assign(s.food.config, cfg); return dsave(s); }
+  const c = await client(); must(await c.from('fp_burn_config').update({ ...cfg, updated_at: new Date().toISOString() }).eq('id', 1));
+}

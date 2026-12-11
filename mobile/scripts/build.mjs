@@ -31,6 +31,13 @@ await build({
   plugins: [supabaseFromNpm], logLevel: 'warning',
 });
 
+// Native extras (barcode scanner) for the app only, loaded before the page script.
+await build({
+  entryPoints: [join(here, 'native.js')],
+  outfile: join(out, 'js', 'native.js'),
+  bundle: true, format: 'iife', target: ['safari15'], minify: true, sourcemap: false, logLevel: 'warning',
+});
+
 cpSync(join(root, 'css'), join(out, 'css'), { recursive: true });
 mkdirSync(join(out, 'img'), { recursive: true });
 cpSync(join(root, 'img', 'logo.png'), join(out, 'img', 'logo.png'));
@@ -39,5 +46,6 @@ cpSync(join(root, 'img', 'icon.png'), join(out, 'img', 'icon.png'));
 let html = readFileSync(join(root, 'app.html'), 'utf8');
 html = html.replace('<meta name="robots" content="noindex">\n', '').replace('<title>Fitness Pacific members</title>', '<title>Fitness Pacific</title>');
 if (!html.includes('<script type="module" src="js/app.js"></script>')) throw new Error('app.html script tag not found');
+html = html.replace('<script type="module" src="js/app.js"></script>', '<script src="js/native.js"></script>\n<script type="module" src="js/app.js"></script>');
 writeFileSync(join(out, 'index.html'), html);
 console.log('Built www/ from app.html');

@@ -5,6 +5,7 @@ import * as auth from './data.js';
 import * as db from './portal.js';
 import { DAYS } from './defaults.js';
 import { APP } from './config.js';
+import * as burn from './burn.js';
 
 if (APP) document.documentElement.classList.add('appmode');
 
@@ -17,7 +18,7 @@ const parseDay = (s) => { const [y, m, d] = s.split('-').map(Number); return new
 const dayLabel = (d, long) => d.toLocaleDateString('en-GB', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'short' });
 const SETUP_MSG = "The members area isn't switched on yet: supabase/002_portal.sql still needs to be run.";
 const nice = (m) => (/schema cache|does not exist|Could not find the (table|function)/i.test(m || '') ? SETUP_MSG : (m || 'Something went wrong'));
-let ME = null, TRACKS = [], PBS = {}, LINKED = false, DEFS = [], LOG = [], BENCH = {};
+let ME = null, TRACKS = [], PBS = {}, LINKED = false, DEFS = [], LOG = [], BENCH = {}, NUTRITION = false;
 // In the app everyone, coaches and admins included, gets the member view: programming and admin
 // tools stay on the website.
 const isStaff = () => !APP && (ME.role === 'admin' || ME.role === 'coach');
@@ -105,6 +106,8 @@ async function boot() {
   $('#who').textContent = whoLine();
   if (APP) $('.head .brand')?.removeAttribute('href');
   [TRACKS] = await Promise.all([db.tracks(), loadBench()]);
+  // Members on The Burn (a programme with nutrition switched on) get the Nutrition tab.
+  NUTRITION = await db.hasNutrition(TRACKS).catch(() => false);
   db.teamup('status').then((r) => {
     LINKED = !!r.linked;
     if (['training', 'book', 'account', 'register'].includes(TAB)) openTab(TAB);
@@ -199,10 +202,10 @@ $('#reset-form').addEventListener('submit', async (e) => {
 // ---------- Tabs ----------
 let TAB = 'training', WEEK = monday(), DAY = iso(new Date()), EDIT = null, PENDING = 0;
 function tabList() {
-  const t = [['training', 'Training'], ...(APP ? [] : [['book', 'Book']])];
+  const t = [['training', 'Training'], ...(NUTRITION ? [['food', 'Nutrition']] : []), ...(APP ? [] : [['book', 'Book']])];
   if (isCoach()) t.push(['register', 'Register']);
   t.push(['pbs', 'PBs']);
-  if (isStaff()) t.push(['programming', 'Programming']);
+  if (isStaff()) t.push(['programming', 'Programming'], ['burn', 'The Burn']);
   if (!APP && ME.role === 'admin') t.push(['people', 'People'], ['programmes', 'Programmes']);
   t.push(['account', 'Account']);
   return t;
@@ -219,11 +222,12 @@ async function openTab(k) {
   if (k === 'book' && (APP || matchMedia('(max-width:900px)').matches)) k = 'training';
   TAB = k; drawTabs();
   $('#hello').textContent = Object.fromEntries(tabList())[k];
-  const pane = $('#pane'); if (!pane.children.length) pane.innerHTML = '<p class="hint">Loading…</p>';
-  try { await ({ training: trainingTab, book: bookTab, pbs: pbsTab, programming: programmingTab, people: peopleTab, programmes: programmesTab, account: accountTab, register: registerTab }[k])(); }
+  const pane = $('#pane'); pane.onclick = null; if (!pane.children.length) pane.innerHTML = '<p class="hint">Loading…</p>';
+  try { await ({ training: trainingTab, book: bookTab, pbs: pbsTab, programming: programmingTab, people: peopleTab, programmes: programmesTab, account: accountTab, register: registerTab, food: burn.foodTab, burn: burn.burnTab }[k])(); }
   catch (e) { pane.innerHTML = `<p class="error">${esc(nice(e.message))}</p>`; }
   if (!APP && ME.role === 'admin' && k !== 'people') db.people().then((p) => { PENDING = p.filter((x) => x.status === 'pending').length; drawTabs(); }).catch(() => {});
 }
+burn.init({ flash: (m) => flash(m), nice: (m) => nice(m), armed: (b) => armed(b), gen: () => GEN, me: () => ME });
 function armed(btn) {
   if (btn.classList.contains('armed')) return true;
   btn.classList.add('armed'); btn.dataset.label = btn.textContent; btn.textContent = 'Sure?';
