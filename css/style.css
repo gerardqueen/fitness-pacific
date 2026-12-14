@@ -483,14 +483,14 @@ html.noscroll{overflow:hidden}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:var(--mute);font:600 15px/1 var(--cond);letter-spacing:.4px}
 .legend .dot{margin-left:8px}
-.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.bgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:12px}
 .bcard{display:block;width:100%;text-align:left;background:var(--raise);border:1px solid var(--line);border-left:5px solid #56565c;border-radius:12px;padding:14px;color:var(--text);font:inherit;cursor:pointer}
 .bcard:hover,.bcard:focus-visible{border-color:var(--gold)}
 .bcard.lvl-g{border-left-color:#3fbf7f}.bcard.lvl-a{border-left-color:#f2b33d}.bcard.lvl-r{border-left-color:#ef5a46}
 .bhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px}
 .bname{display:flex;align-items:center;gap:8px}.bname b{font-size:18px}
 .bhead small{color:var(--mute);font-size:13px}
-.bstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.bstats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .bst{display:flex;flex-direction:column;padding:8px;border-radius:8px;background:#141415;border-top:3px solid #56565c}
 .bst.g{border-top-color:#3fbf7f}.bst.a{border-top-color:#f2b33d}.bst.r{border-top-color:#ef5a46}
 .bst span{font:700 12px/1.1 var(--cond);letter-spacing:1px;text-transform:uppercase;color:var(--mute)}
@@ -517,7 +517,8 @@ html.noscroll{overflow:hidden}
 .copytools{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);display:grid;gap:8px}
 .pform{background:#141415;border:1px solid var(--line);border-radius:12px;padding:14px}
 .pform h4{margin:0 0 10px;font:700 15px/1.2 var(--cond);letter-spacing:1px;text-transform:uppercase}
-@media (max-width:900px){.nsum{grid-template-columns:1fr}.bstats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:900px){.nsum{grid-template-columns:1fr}.bstats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:520px){.bstats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pnav{display:flex;align-items:center;gap:6px}
 .pnav input{width:auto;padding:8px 10px}
 .cpother{flex-wrap:nowrap}.cpother select{flex:1;min-width:0;width:auto}
@@ -532,3 +533,14 @@ html.noscroll{overflow:hidden}
 .wkbars em{position:absolute;left:0;right:0;bottom:calc(14px + (100% - 14px) * var(--g) / 100);border-top:1px dashed var(--mute);pointer-events:none}
 .wktot{display:flex;align-items:center;gap:8px;margin:10px 0 4px;color:var(--mute)}
 .wktot b{font:400 24px/1 var(--display);color:var(--text)}
+
+/* Activity from Apple Health (The Burn) */
+.act{display:grid;gap:12px}
+.astats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.astats div{display:flex;flex-direction:column;padding:10px 12px;border-radius:10px;background:#141415}
+.astats b{font:400 30px/1 var(--display);color:var(--text)}
+.astats span{margin-top:4px;color:var(--mute);font:600 13px/1.2 var(--cond);letter-spacing:.6px;text-transform:uppercase}
+.mbar.hit i::after{background:#3fbf7f}
+.act .formrow{flex-wrap:wrap}
+.wktot.steps{margin-top:0;font-size:14px}
+.wktot.steps b{font-size:20px}

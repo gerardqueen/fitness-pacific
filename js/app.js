@@ -6,6 +6,7 @@ import * as db from './portal.js';
 import { DAYS } from './defaults.js';
 import { APP } from './config.js';
 import * as burn from './burn.js';
+import * as health from './health.js';
 
 if (APP) document.documentElement.classList.add('appmode');
 
@@ -108,6 +109,8 @@ async function boot() {
   [TRACKS] = await Promise.all([db.tracks(), loadBench()]);
   // Members on The Burn (a programme with nutrition switched on) get the Nutrition tab.
   NUTRITION = await db.hasNutrition(TRACKS).catch(() => false);
+  // In the iPhone app, Burn members who switched on Apple Health sync their steps on opening the app.
+  if (NUTRITION && health.isOn()) health.sync().then((n) => { if (n && TAB === 'food') openTab('food'); }).catch(() => {});
   db.teamup('status').then((r) => {
     LINKED = !!r.linked;
     if (['training', 'book', 'account', 'register'].includes(TAB)) openTab(TAB);
@@ -227,6 +230,9 @@ async function openTab(k) {
   catch (e) { pane.innerHTML = `<p class="error">${esc(nice(e.message))}</p>`; }
   if (!APP && ME.role === 'admin' && k !== 'people') db.people().then((p) => { PENDING = p.filter((x) => x.status === 'pending').length; drawTabs(); }).catch(() => {});
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && NUTRITION && health.isOn()) health.sync().then((n) => { if (n && TAB === 'food') openTab('food'); }).catch(() => {});
+});
 burn.init({ flash: (m) => flash(m), nice: (m) => nice(m), armed: (b) => armed(b), gen: () => GEN, me: () => ME });
 function armed(btn) {
   if (btn.classList.contains('armed')) return true;

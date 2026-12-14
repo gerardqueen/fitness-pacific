@@ -5,7 +5,8 @@
 --   - The Burn set to a 6 week block that started Monday 7 December 2026.
 --   - If the account burn.demo@example.com exists: makes it an active member on The Burn with
 --     weekly targets, a meal plan for this week, food logged for last week and today, scores
---     on last week's sessions and a few PBs.
+--     on last week's sessions and a few PBs. Once 006_activity.sql has been run, also a 10,000
+--     step target and a week of steps as if synced from Apple Health.
 -- Create that account first in Supabase: Authentication → Users → Add user → Create new user,
 -- email burn.demo@example.com, any password, "Auto confirm user" ticked. Then run this.
 -- ============================================================================
@@ -117,6 +118,17 @@ begin
     ('f0000000-0000-4000-8000-000000000203', demo, 418, true, true),
     ('f0000000-0000-4000-8000-000000000204', demo, 731, true, true)
   on conflict (workout_id, user_id) do nothing;
+
+  -- Steps and activity as if synced from Apple Health (needs 006_activity.sql), with a 10,000 step target.
+  if to_regclass('public.fp_activity') is not null then
+    update public.fp_targets set steps = 10000 where user_id = demo and starts_on = wk1 and steps is null;
+    insert into public.fp_activity (user_id, day, steps, active_kcal, workouts, workout_min)
+    select demo, wk1 + v.i, v.steps, v.active, v.w, v.m
+    from (values (0, 11240, 610, 1, 48), (1, 9420, 540, 1, 45), (2, 12860, 470, 0, 0), (3, 8130, 590, 1, 50),
+                 (4, 10650, 430, 0, 0), (5, 14310, 720, 1, 55), (6, 6920, 260, 0, 0), (7, 4215, 185, 0, 0)) as v(i, steps, active, w, m)
+    on conflict (user_id, day) do update set steps = excluded.steps, active_kcal = excluded.active_kcal,
+      workouts = excluded.workouts, workout_min = excluded.workout_min, updated_at = now();
+  end if;
 
   -- A few PBs, so the percentages in the programming fill in.
   if not exists (select 1 from public.fp_benchmark_log where user_id = demo) then

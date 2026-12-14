@@ -68,6 +68,10 @@
 	<string>UIStatusBarStyleLightContent</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a profile photo so the coaches can put a face to your name.</string>
+	<key>NSHealthShareUsageDescription</key>
+	<string>On The Burn, your steps, active calories and workouts from Apple Health show next to your food, and your coaches at Fitness Pacific can see them. Nothing else is read.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Fitness Pacific only reads from Apple Health and never writes to it.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a profile photo so the coaches can put a face to your name, and scan food barcodes for your food log.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

@@ -348,16 +348,16 @@ const foodRow = (r) => ({ ...r, grams: num(r.grams), kcal: num(r.kcal), protein:
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'];
 function demoFood() {
   const s = demo();
-  if (!s.food || s.food.v !== 2) {
+  if (!s.food || s.food.v !== 3) {
     const t2 = s.portal.tracks.find((t) => t.id === 't2'); if (t2) t2.nutrition = true;
     const today = new Date(), d = (n) => iso(addDays(today, n));
     const clients = ['me', 'u0', 'u1', 'u2'];
     const wk = iso(addDays(monday(), -14));
     const targets = [
-      { id: 'tg1', user_id: 'me', starts_on: wk, kcal_week: 12600, protein: 150, carbs: 170, fat: 60, note: 'Weeks 1 to 3. Hit protein first, and keep the weekend inside the week.' },
-      { id: 'tg2', user_id: 'u0', starts_on: wk, kcal_week: 16100, protein: 180, carbs: 240, fat: 70, note: '' },
-      { id: 'tg3', user_id: 'u1', starts_on: wk, kcal_week: 11550, protein: 130, carbs: 160, fat: 55, note: '' },
-      { id: 'tg4', user_id: 'u2', starts_on: wk, kcal_week: 14000, protein: 160, carbs: 200, fat: 65, note: '' },
+      { id: 'tg1', user_id: 'me', starts_on: wk, kcal_week: 12600, protein: 150, carbs: 170, fat: 60, steps: 10000, note: 'Weeks 1 to 3. Hit protein first, and keep the weekend inside the week.' },
+      { id: 'tg2', user_id: 'u0', starts_on: wk, kcal_week: 16100, protein: 180, carbs: 240, fat: 70, steps: 8000, note: '' },
+      { id: 'tg3', user_id: 'u1', starts_on: wk, kcal_week: 11550, protein: 130, carbs: 160, fat: 55, steps: 10000, note: '' },
+      { id: 'tg4', user_id: 'u2', starts_on: wk, kcal_week: 14000, protein: 160, carbs: 200, fat: 65, steps: null, note: '' },
     ];
     const foods = [['Porridge oats with milk', 'breakfast', 60, 380, 16, 58, 9], ['Greek yoghurt', 'breakfast', 170, 160, 17, 6, 8], ['Chicken wrap', 'lunch', null, 520, 38, 52, 16],
       ['Tuna salad', 'lunch', null, 410, 36, 18, 20], ['Salmon, rice and greens', 'dinner', null, 640, 42, 62, 22], ['Chilli con carne', 'dinner', null, 590, 40, 55, 21],
@@ -381,7 +381,13 @@ function demoFood() {
       plan(d(n), 'lunch', 'Chicken and rice bowl', '150g chicken breast, 125g cooked rice, peppers, sweet chilli', 520, 45, 60, 10, 2),
       plan(d(n), 'dinner', 'Lean beef chilli', '150g 5% beef mince, kidney beans, chopped tomatoes, 100g rice', 610, 48, 62, 16, 3),
       plan(d(n), 'snacks', 'Protein shake and an apple', '', 220, 26, 24, 3, 4));
-    s.food = { v: 2, targets, log, plans, config: { kcal_green: 10, kcal_amber: 20, protein_green: 90, protein_amber: 75, days_green: 6, days_amber: 4, sessions_green: 100, sessions_amber: 75 } };
+    // Steps as if synced from Apple Health: the last 8 days, today only partly done.
+    const activity = [], stepBase = { me: 10400, u0: 9100, u1: 5600, u2: 7800 };
+    for (const u of clients) for (let back = 8; back >= 0; back--) {
+      const wobble = [1.08, 0.9, 1.22, 0.78, 1.02, 1.35, 0.66, 1.1, 0.4][8 - back];
+      activity.push({ user_id: u, day: d(-back), steps: Math.round(stepBase[u] * wobble), active_kcal: Math.round(stepBase[u] * wobble * 0.05), workouts: back % 2 && back ? 1 : 0, workout_min: back % 2 && back ? 50 : 0, source: 'apple_health', updated_at: new Date().toISOString() });
+    }
+    s.food = { v: 3, targets, log, plans, activity, config: { kcal_green: 10, kcal_amber: 20, protein_green: 90, protein_amber: 75, days_green: 6, days_amber: 4, sessions_green: 100, sessions_amber: 75, steps_green: 100, steps_amber: 75 } };
     demoWrite(s);
   }
   return s;
@@ -482,12 +488,48 @@ export async function burnSummary(from, to) {
       return { user_id: x.user_id, name: x.name.replace(' (you, in this demo)', ''), email: x.email, avatar_url: null, programmes: 'The Burn',
         kcal_week: t?.kcal_week ?? null, protein_target: t?.protein ?? null, carbs_target: t?.carbs ?? null, fat_target: t?.fat ?? null,
         week_kcal: dd.reduce((a, b) => a + b.kcal, 0), days_logged: dd.length, avg_kcal: avg('kcal'), avg_protein: avg('protein'), avg_carbs: avg('carbs'), avg_fat: avg('fat'),
-        sessions_set: ws.length, sessions_done: x.user_id === 'u1' ? 0 : done || (x.user_id === 'me' ? 0 : Math.min(ws.length, 2)), last_logged: last };
+        sessions_set: ws.length, sessions_done: x.user_id === 'u1' ? 0 : done || (x.user_id === 'me' ? 0 : Math.min(ws.length, 2)), last_logged: last,
+        ...demoSteps(f.activity || [], x.user_id, from, to, t) };
     });
   }
   const c = await client();
-  return must(await c.rpc('fp_burn_summary', { p_from: from, p_to: to })).map((r) => ({ ...r, week_kcal: num(r.week_kcal), avg_kcal: num(r.avg_kcal), avg_protein: num(r.avg_protein), avg_carbs: num(r.avg_carbs), avg_fat: num(r.avg_fat) }));
+  return must(await c.rpc('fp_burn_summary', { p_from: from, p_to: to })).map((r) => ({ ...r, week_kcal: num(r.week_kcal), avg_kcal: num(r.avg_kcal), avg_protein: num(r.avg_protein), avg_carbs: num(r.avg_carbs), avg_fat: num(r.avg_fat), avg_steps: num(r.avg_steps), avg_active_kcal: num(r.avg_active_kcal) }));
 }
+// Steps for the demo dashboard: finished days only (today isn't over), as the database does.
+function demoSteps(activity, user, from, to, t) {
+  const today = iso(new Date()), rows = activity.filter((a) => a.user_id === user && a.day >= from && a.day <= to && a.day < today);
+  const avg = (k) => (rows.length ? Math.round(rows.reduce((a, b) => a + b[k], 0) / rows.length) : null);
+  return { steps_target: t?.steps ?? null, avg_steps: avg('steps'), avg_active_kcal: avg('active_kcal'), days_synced: rows.length,
+    last_synced: activity.filter((a) => a.user_id === user).map((a) => a.day).sort().pop() || null };
+}
+
+// ---------- Activity from Apple Health (The Burn) ----------
+// The iPhone app reads steps, active calories and workouts from Apple Health with the member's
+// permission and saves one row a day (supabase/006_activity.sql). Same access rules as the food log.
+const actRow = (r) => ({ ...r, steps: +r.steps || 0, active_kcal: num(r.active_kcal) || 0, workouts: +r.workouts || 0, workout_min: +r.workout_min || 0 });
+export async function activity(userId, from, to) {
+  if (DEMO) { const u = userId === ME.user_id ? 'me' : userId; return (demoFood().food.activity || []).filter((a) => a.user_id === u && a.day >= from && a.day <= to).sort((a, b) => a.day.localeCompare(b.day)); }
+  const c = await client();
+  return must(await c.from('fp_activity').select('*').eq('user_id', userId).gte('day', from).lte('day', to).order('day')).map(actRow);
+}
+/** Saves the member's own days (from Apple Health), replacing what was there for those days. */
+export async function saveActivity(days) {
+  if (!days.length) return;
+  const stamp = new Date().toISOString();
+  if (DEMO) {
+    const s = demoFood(), a = (s.food.activity ||= []);
+    for (const d of days) { const ex = a.find((x) => x.user_id === 'me' && x.day === d.day); if (ex) Object.assign(ex, d, { updated_at: stamp }); else a.push({ user_id: 'me', source: 'apple_health', ...d, updated_at: stamp }); }
+    return dsave(s);
+  }
+  const c = await client();
+  must(await c.from('fp_activity').upsert(days.map((d) => ({ ...d, user_id: ME.user_id, source: 'apple_health', updated_at: stamp })), { onConflict: 'user_id,day' }));
+}
+/** Removes everything the member has synced from Apple Health. */
+export async function deleteMyActivity() {
+  if (DEMO) { const s = demoFood(); s.food.activity = (s.food.activity || []).filter((a) => a.user_id !== 'me'); return dsave(s); }
+  const c = await client(); must(await c.from('fp_activity').delete().eq('user_id', ME.user_id));
+}
+
 export async function burnConfig() {
   if (DEMO) return { ...demoFood().food.config };
   const c = await client(); return must(await c.from('fp_burn_config').select('*').eq('id', 1).maybeSingle()) || {};

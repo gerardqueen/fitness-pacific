@@ -115,11 +115,29 @@ active) and to staff. See `supabase/005_burn_nutrition.sql`.
 - Food lookups go straight from the browser or app to Open Food Facts (`js/food.js`); the app's scanner
   is `@capacitor/barcode-scanner`, bundled by `mobile/scripts/native.js`.
 
+## The Burn: Apple Health
+
+In the iPhone app, Burn members can connect **Apple Health** on their Nutrition tab (read only: steps,
+active calories, workouts). The app then reads the last 14 days each time it opens or comes back to the
+front (at most every 10 minutes) and saves one row a day to `fp_activity`, with the same access rules as
+the food log (`supabase/006_activity.sql`). Members see today's steps against their target and a bar per
+day; on the website they see what their phone last synced.
+
+Coaches can set an optional **steps a day** target with the other targets. The Burn dashboard gets a
+**Steps** colour: the average over the week's finished days that synced (today doesn't count until it's
+over) against the target; admins set where green and amber stop. Someone who hasn't connected Health
+just shows "Health not connected", which doesn't change their colour.
+
+Code: `js/health.js` (when to sync), `mobile/scripts/native.js` (the `capacitor-health` plugin). The
+app ID has the HealthKit capability, `mobile/ios/App/App/App.entitlements` turns it on in the build,
+and `Info.plist` has the two Health permission texts. Android (Health Connect) is not set up.
+
 ## Demo content
 
 `supabase/demo_seed.sql` adds sample classes and Burn sessions for the weeks of 7 and 14 December 2026
 (fixed ids starting `f0000000-`), sets The Burn to a 6 week block from 7 December, and fills the
-member account **burn.demo@example.com** with Burn targets, a meal plan, food logs, scores and PBs, for
+member account **burn.demo@example.com** with Burn targets (including a step target), a meal plan, food logs, steps,
+scores and PBs, for
 showing the gym round. The bottom of the file has the two lines that remove all of it before launch.
 
 ## Members portal
