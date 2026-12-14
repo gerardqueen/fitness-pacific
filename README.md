@@ -115,6 +115,13 @@ active) and to staff. See `supabase/005_burn_nutrition.sql`.
 - Food lookups go straight from the browser or app to Open Food Facts (`js/food.js`); the app's scanner
   is `@capacitor/barcode-scanner`, bundled by `mobile/scripts/native.js`.
 
+## Demo content
+
+`supabase/demo_seed.sql` adds sample classes and Burn sessions for the weeks of 7 and 14 December 2026
+(fixed ids starting `f0000000-`), sets The Burn to a 6 week block from 7 December, and fills the
+member account **burn.demo@example.com** with Burn targets, a meal plan, food logs, scores and PBs, for
+showing the gym round. The bottom of the file has the two lines that remove all of it before launch.
+
 ## Members portal
 
 Everyone signs in at `app.html`. New accounts wait until an admin switches them on (People
