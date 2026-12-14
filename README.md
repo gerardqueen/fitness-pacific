@@ -100,15 +100,15 @@ coaches and admins a **The Burn** tab on the website. Nobody else sees any of it
 returns targets, meal plans and food logs to the member themselves (while they are on The Burn and
 active) and to staff. See `supabase/005_burn_nutrition.sql`.
 
-- **Targets:** calories are a **weekly** budget (Monday to Sunday), set by the coach from a given week;
-  protein, carbs and fat are daily targets.
-- **Members:** calories left for the week (with a guide for each remaining day and a bar per day),
+- **Targets:** calories, protein, carbs and fat are all **daily** targets, set by the coach from a given
+  week (`supabase/007_daily_kcal.sql`; the old weekly figure is kept in step for older app builds).
+- **Members:** calories left today, this week's average a day and a bar per day,
   today's protein/carbs/fat against their targets, their coach's plan
   for the day (log a planned meal in one tap), and a food log by meal. Add food by searching Open Food
   Facts, by barcode (native camera scanner in the app; the browser's own reader on Chrome/Android, or
   typing the number), from recent foods, or with quick add.
-- **Coaches:** every Burn client in green, amber or red for the week (calories eaten against the weekly
-  budget, judged on their average per logged day against budget ÷ 7; protein; days logged; Burn sessions
+- **Coaches:** every Burn client in green, amber or red for the week (calories: their average per logged
+  day against the daily target; protein; days logged; Burn sessions
   with a score), worst first. Tap a client to set targets from a
   date, see each day's food, and write their meal plan, with copy tools (week to next week, a day to the
   rest of the week, a week to another client). Admins set where green and amber stop.
