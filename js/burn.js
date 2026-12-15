@@ -9,6 +9,7 @@
 import * as db from './portal.js';
 import * as food from './food.js';
 import * as health from './health.js';
+import * as reminder from './reminder.js';
 import { METHODS, SITE_LABEL, sitesFor, bodyFat, kg, stone } from './bodyfat.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -39,10 +40,12 @@ let FDAY = todayIso();
 export async function foodTab() {
   const g0 = H.gen(), me = H.me();
   const wMon = iso(monday(parseDay(FDAY))), wSun = iso(addDays(parseDay(wMon), 6)), yday = iso(addDays(parseDay(FDAY), -1));
-  const [tg, allLogs, plans, acts, saved] = await Promise.all([db.targets(me.user_id), db.foodLog(me.user_id, yday < wMon ? yday : wMon, wSun), db.mealPlans(me.user_id, FDAY, FDAY), db.activity(me.user_id, wMon, wSun).catch(() => []), db.savedFoods().catch(() => [])]);
+  const [tg, allLogs, plans, acts, saved, waterRows] = await Promise.all([db.targets(me.user_id), db.foodLog(me.user_id, yday < wMon ? yday : wMon, wSun), db.mealPlans(me.user_id, FDAY, FDAY), db.activity(me.user_id, wMon, wSun).catch(() => []), db.savedFoods().catch(() => []), db.water(me.user_id, FDAY, FDAY).catch(() => null)]);
   if (g0 !== H.gen()) return;
   SAVED = saved; HASLOGS = allLogs.length > 0;
   const weekLogs = allLogs.filter((l) => l.day >= wMon), ydayLogs = allLogs.filter((l) => l.day === yday);
+  const glasses = waterRows ? waterRows[0]?.glasses || 0 : null; // null: water isn't set up yet
+  const rangeFrom = yday < wMon ? yday : wMon, loggedToday = allLogs.some((l) => l.day === todayIso()), todayInRange = todayIso() >= rangeFrom && todayIso() <= wSun;
   const favOf = (f) => SAVED.find((x) => x.kind === 'food' && db.sameFood(x.items[0], f));
   // Calories, protein, carbs and fat are all daily targets, set by the coach from a given week.
   const t = db.targetOn(tg, wMon), logs = weekLogs.filter((l) => l.day === FDAY), eaten = sum(logs);
@@ -73,6 +76,9 @@ export async function foodTab() {
       : `<div class="kleft"><b>${kc(eaten.kcal)}</b><span>kcal eaten</span><small>Your coach hasn't set your targets yet.</small></div>
         <div class="mbars">${bar('Protein', eaten.protein, 0)}${bar('Carbs', eaten.carbs, 0)}${bar('Fat', eaten.fat, 0)}</div>`}
     </section>
+    ${glasses == null ? '' : `<section class="panel water" id="water"><div class="mhead"><h3>Water</h3><span id="wn">${glasses} of 8 glasses</span></div>
+      <div class="glasses">${[...Array(8)].map((_, i) => `<button type="button" class="glass${i < glasses ? ' on' : ''}" data-glass="${i + 1}" aria-label="${i + 1} glass${i ? 'es' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 3h13l-1.7 17.3a1 1 0 0 1-1 .7H8.2a1 1 0 0 1-1-.7z"/></svg></button>`).join('')}</div>
+      <p class="hint" style="margin:0">Tap a glass each time you have one (about 250 ml). Tap the last one again to take it off.</p></section>`}
     ${activityPanel(t, acts, wMon, isToday)}
     <section class="panel prog" id="prog" aria-live="polite"></section>
     ${plans.length ? `<section class="panel plan"><h3 class="grp" style="margin-top:0">Your plan${isToday ? ' for today' : ''}</h3>
@@ -87,9 +93,22 @@ export async function foodTab() {
         <span class="acts"><button class="ib star${fav ? ' on' : ''}" data-fav aria-label="${fav ? 'In your favourites (tap to take it out)' : 'Save to your favourites'}" title="${fav ? 'In your favourites' : 'Save to favourites'}">${fav ? '★' : '☆'}</button><button class="ib" data-editf>Edit</button><button class="ib" data-delf>Remove</button></span></div>`; }).join('')}
       ${(!rows.length && yrows.length) || mine.length ? `<div class="mquick">${!rows.length && yrows.length ? `<button class="btn sm ghost" data-same="${k}">↻ Same as ${isToday ? 'yesterday' : 'the day before'} · ${kc(sum(yrows).kcal)} kcal</button>` : ''}${mine.map((m) => `<button class="btn sm ghost" data-usem="${esc(m.id)}">+ ${esc(m.name)} · ${kc(sum(m.items).kcal)} kcal</button>`).join('')}</div>` : ''}
       <div class="mfoot"><button class="btn sm ghost addf" data-add="${k}">+ Add to ${l.toLowerCase()}</button>${rows.length ? `<button class="ib" data-savemeal="${k}">Save as a meal</button>` : ''}</div></section>`; }).join('')}
+    ${reminder.canRemind() ? `<section class="panel remind"><div class="formrow" style="justify-content:space-between;flex-wrap:wrap"><label for="rm">Remind me in the evening if I haven't logged</label><select id="rm"><option value="">Off</option>${reminder.TIMES.map((x) => `<option value="${x}" ${x === reminder.remindAt() ? 'selected' : ''}>${x}</option>`).join('')}</select></div></section>` : ''}
     <p class="hint">Food values come from <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, an open database. Check the label if something looks wrong.</p>`;
 
   drawProgress(g0);
+  if (todayInRange) reminder.refresh(loggedToday).catch(() => {});
+  $('#rm')?.addEventListener('change', async (e) => {
+    const ok = await reminder.set(e.target.value, loggedToday);
+    if (!ok) { e.target.value = ''; return H.flash('Notifications are off for Fitness Pacific. Turn them on in Settings → Notifications, then pick a time again.'); }
+    H.flash(e.target.value ? `Reminder on: ${e.target.value}, only on days you haven't logged.` : 'Reminder off.');
+  });
+  $('#water')?.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-glass]'); if (!b) return;
+    const cur = $$('.glass.on').length, k = +b.dataset.glass, next = k === cur ? k - 1 : k;
+    $$('.glass').forEach((x, i) => x.classList.toggle('on', i < next)); $('#wn').textContent = `${next} of 8 glasses`;
+    try { await db.setWater(FDAY, next); } catch (ex) { H.flash(H.nice(ex.message)); $$('.glass').forEach((x, i) => x.classList.toggle('on', i < cur)); $('#wn').textContent = `${cur} of 8 glasses`; }
+  });
   $('.nday').onclick = (e) => { const b = e.target.closest('[data-d]'); if (!b) return; FDAY = b.dataset.d === '0' ? todayIso() : iso(addDays(parseDay(FDAY), +b.dataset.d)); foodTab(); };
   $('#pane').onclick = async (e) => {
     const hb = e.target.closest('[data-health]'); if (hb) return healthAction(hb);
@@ -403,7 +422,7 @@ async function clientView() {
   const g0 = H.gen(), c = CLIENT, u = c.user_id;
   const wkFrom = CWEEK, wkTo = iso(addDays(parseDay(CWEEK), 6));
   const pMon = monday(parseDay(PDAY)), pFrom = iso(pMon), pTo = iso(addDays(pMon, 6));
-  const [tg, logs, plans, others, acts] = await Promise.all([db.targets(u), db.foodLog(u, wkFrom, wkTo), db.mealPlans(u, pFrom, pTo), db.burnSummary(wkFrom, wkTo), db.activity(u, wkFrom, wkTo).catch(() => [])]);
+  const [tg, logs, plans, others, acts, wat] = await Promise.all([db.targets(u), db.foodLog(u, wkFrom, wkTo), db.mealPlans(u, pFrom, pTo), db.burnSummary(wkFrom, wkTo), db.activity(u, wkFrom, wkTo).catch(() => []), db.water(u, wkFrom, wkTo).catch(() => [])]);
   if (g0 !== H.gen()) return;
   const t = db.targetOn(tg, iso(monday())), tw = db.targetOn(tg, CWEEK);
   const days = [...Array(7)].map((_, i) => iso(addDays(parseDay(CWEEK), i))).filter((d) => d <= todayIso());
@@ -428,7 +447,7 @@ async function clientView() {
         ${(() => { const fin = acts.filter((a) => a.day < todayIso()), avg = fin.length ? Math.round(fin.reduce((a, b) => a + b.steps, 0) / fin.length) : null, ts = tw?.steps;
           const lvl = !ts || avg == null ? 'n' : avg / ts * 100 >= (CFG?.steps_green ?? 100) ? 'g' : avg / ts * 100 >= (CFG?.steps_amber ?? 75) ? 'a' : 'r';
           return `<p class="wktot steps">${dot(lvl)}${avg != null ? `<b>${kc(avg)}</b> steps a day${ts ? ` against ${kc(ts)}` : ''} · ${kc(fin.reduce((a, b) => a + b.active_kcal, 0))} active kcal · ${fin.reduce((a, b) => a + b.workouts, 0)} workouts` : acts.length ? 'Steps: only today so far' : 'No steps synced from Apple Health this week'}</p>`; })()}
-        ${days.slice().reverse().map((d) => { const rows = logs.filter((l) => l.day === d), tot = sum(rows), td = tw; const pOk = td && rows.length ? (tot.protein >= td.protein * (CFG?.protein_green ?? 90) / 100 ? 'g' : tot.protein >= td.protein * (CFG?.protein_amber ?? 75) / 100 ? 'a' : 'r') : 'n'; return `<details class="fday"><summary>${dot(d === todayIso() ? 'n' : pOk, d === todayIso() ? 'Today is not over yet' : rows.length ? 'Protein: ' + LEVEL[pOk] : 'Nothing logged')}<b>${esc(d === todayIso() ? 'Today (so far)' : dayLabel(parseDay(d)))}</b><span>${rows.length ? `${kc(tot.kcal)}${td ? `/${kc(kcalOf(td))}` : ''} kcal · P ${r0(tot.protein)}${td ? `/${td.protein}` : ''}g` : 'nothing logged'}${(() => { const a = acts.find((x) => x.day === d); return a ? ` · ${kc(a.steps)} steps` : ''; })()}</span></summary>
+        ${days.slice().reverse().map((d) => { const rows = logs.filter((l) => l.day === d), tot = sum(rows), td = tw; const pOk = td && rows.length ? (tot.protein >= td.protein * (CFG?.protein_green ?? 90) / 100 ? 'g' : tot.protein >= td.protein * (CFG?.protein_amber ?? 75) / 100 ? 'a' : 'r') : 'n'; return `<details class="fday"><summary>${dot(d === todayIso() ? 'n' : pOk, d === todayIso() ? 'Today is not over yet' : rows.length ? 'Protein: ' + LEVEL[pOk] : 'Nothing logged')}<b>${esc(d === todayIso() ? 'Today (so far)' : dayLabel(parseDay(d)))}</b><span>${rows.length ? `${kc(tot.kcal)}${td ? `/${kc(kcalOf(td))}` : ''} kcal · P ${r0(tot.protein)}${td ? `/${td.protein}` : ''}g` : 'nothing logged'}${(() => { const a = acts.find((x) => x.day === d); return a ? ` · ${kc(a.steps)} steps` : ''; })()}${(() => { const w = wat.find((x) => x.day === d); return w?.glasses ? ` · ${w.glasses} glass${w.glasses > 1 ? 'es' : ''} of water` : ''; })()}</span></summary>
           ${rows.length ? MEALS.filter(([k]) => rows.some((r) => r.meal === k)).map(([k, l]) => `<div class="fdm"><span class="lab">${l}</span>${rows.filter((r) => r.meal === k).map((r) => `<div class="fdi"><span>${esc(r.name)}${r.grams ? ` (${g(r.grams)})` : ''}</span><small>${macroLine(r)}</small></div>`).join('')}</div>`).join('') : ''}</details>`; }).join('')}
       </section>
     </div>

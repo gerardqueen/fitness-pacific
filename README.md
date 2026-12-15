@@ -129,6 +129,13 @@ active) and to staff. See `supabase/005_burn_nutrition.sql`.
   are asked for. The database works out body fat % (body density from the method's equation, then Siri),
   and with the weight, fat and lean kg. The dashboard card shows weight change and body fat start → end.
 
+- **Water** (`supabase/010_water.sql`): eight glasses to tap on the Nutrition tab; coaches see the count
+  next to each day's food.
+- **Evening reminder** (iPhone app, `js/reminder.js`): the member picks a time or Off at the bottom of the
+  Nutrition tab. The app keeps a reminder booked for each of the next 7 evenings and cancels today's once
+  today has food logged, so it only nudges people who haven't logged. Food logged on the website doesn't
+  cancel it until the app is next opened.
+
 ## The Burn: Apple Health
 
 In the iPhone app, Burn members can connect **Apple Health** on their Nutrition tab (read only: steps,

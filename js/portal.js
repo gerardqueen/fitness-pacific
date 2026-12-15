@@ -628,6 +628,17 @@ export async function deleteSkinfold(id) {
   const c = await client(); must(await c.from('fp_skinfolds').delete().eq('id', id));
 }
 
+// ---------- Water (supabase/010_water.sql): glasses a day ----------
+export async function water(userId, from, to) {
+  if (DEMO) return (demoFood().food.water || []).filter((w) => w.user_id === dUser(userId) && w.day >= from && w.day <= to);
+  const c = await client();
+  return must(await c.from('fp_water').select('day, glasses').eq('user_id', userId).gte('day', from).lte('day', to));
+}
+export async function setWater(day, glasses) {
+  if (DEMO) { const s = demoFood(), a = (s.food.water ||= []), ex = a.find((w) => w.user_id === 'me' && w.day === day); if (ex) ex.glasses = glasses; else a.push({ user_id: 'me', day, glasses }); return dsave(s); }
+  const c = await client(); must(await c.from('fp_water').upsert({ user_id: ME.user_id, day, glasses, updated_at: new Date().toISOString() }, { onConflict: 'user_id,day' }));
+}
+
 export async function burnConfig() {
   if (DEMO) return { ...demoFood().food.config };
   const c = await client(); return must(await c.from('fp_burn_config').select('*').eq('id', 1).maybeSingle()) || {};

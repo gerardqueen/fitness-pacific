@@ -3,6 +3,7 @@
 // and js/health.js only offers Apple Health when window.FPNative is there.
 import { CapacitorBarcodeScanner } from '@capacitor/barcode-scanner';
 import { Health } from 'capacitor-health';
+import { LocalNotifications } from '@capacitor/local-notifications';
 
 // Local date (the phone's time zone) as YYYY-MM-DD.
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -10,6 +11,14 @@ const clamp = (v, max) => Math.max(0, Math.min(max, Math.round(+v || 0)));
 
 window.FPNative = {
   scanBarcode: (options) => CapacitorBarcodeScanner.scanBarcode(options),
+
+  // Local notifications for the evening "you've not logged today" reminder (js/reminder.js).
+  notify: {
+    allowed: async () => (await LocalNotifications.checkPermissions()).display === 'granted',
+    ask: async () => (await LocalNotifications.requestPermissions()).display === 'granted',
+    schedule: (list) => LocalNotifications.schedule({ notifications: list.map((n) => ({ ...n, schedule: { at: n.at, allowWhileIdle: true } })) }),
+    cancel: (ids) => LocalNotifications.cancel({ notifications: ids.map((id) => ({ id })) }),
+  },
 
   health: {
     available: async () => (await Health.isHealthAvailable()).available,

@@ -581,3 +581,12 @@ html.noscroll{overflow:hidden}
 #t-m .chip small{font-size:11px;opacity:.75;text-transform:none;letter-spacing:0}
 .chip.on{background:var(--accent,#fa560a);border-color:var(--accent,#fa560a);color:#fff}
 @media (max-width:520px){.bctests{grid-template-columns:1fr}}
+
+/* Water and the evening reminder (The Burn) */
+.glasses{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin:4px 0 10px}
+.glass{border:1px solid var(--line);background:#141415;border-radius:10px;padding:8px 0;display:flex;justify-content:center;cursor:pointer}
+.glass svg{width:24px;height:24px;fill:none;stroke:var(--mute);stroke-width:1.6}
+.glass.on{border-color:#3ba3e8;background:rgba(59,163,232,.12)}
+.glass.on svg{fill:#3ba3e8;stroke:#3ba3e8}
+.remind label{font-size:15px}
+.remind select{min-width:110px}
