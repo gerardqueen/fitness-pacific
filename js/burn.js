@@ -1,6 +1,7 @@
 // The Burn's nutrition screens.
 //   foodTab:  for members on The Burn. Their targets, today's plan from their coach, and a food log
-//             with search, barcode scanning (Open Food Facts) and quick add.
+//             with search, barcode scanning (Open Food Facts) and quick add, plus favourites, saved meals
+//             and "same as yesterday" so a regular day is a few taps.
 //   burnTab:  for coaches and admins. Every Burn client in green, amber or red against their targets,
 //             then per client: set targets, see what they ate, and write their meal plan.
 // Steps, active calories and workouts come from Apple Health in the iPhone app (js/health.js).
@@ -8,6 +9,7 @@
 import * as db from './portal.js';
 import * as food from './food.js';
 import * as health from './health.js';
+import { METHODS, SITE_LABEL, sitesFor, bodyFat, kg, stone } from './bodyfat.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -36,9 +38,12 @@ export function init(helpers) { H = helpers; }
 let FDAY = todayIso();
 export async function foodTab() {
   const g0 = H.gen(), me = H.me();
-  const wMon = iso(monday(parseDay(FDAY))), wSun = iso(addDays(parseDay(wMon), 6));
-  const [tg, weekLogs, plans, acts] = await Promise.all([db.targets(me.user_id), db.foodLog(me.user_id, wMon, wSun), db.mealPlans(me.user_id, FDAY, FDAY), db.activity(me.user_id, wMon, wSun).catch(() => [])]);
+  const wMon = iso(monday(parseDay(FDAY))), wSun = iso(addDays(parseDay(wMon), 6)), yday = iso(addDays(parseDay(FDAY), -1));
+  const [tg, allLogs, plans, acts, saved] = await Promise.all([db.targets(me.user_id), db.foodLog(me.user_id, yday < wMon ? yday : wMon, wSun), db.mealPlans(me.user_id, FDAY, FDAY), db.activity(me.user_id, wMon, wSun).catch(() => []), db.savedFoods().catch(() => [])]);
   if (g0 !== H.gen()) return;
+  SAVED = saved; HASLOGS = allLogs.length > 0;
+  const weekLogs = allLogs.filter((l) => l.day >= wMon), ydayLogs = allLogs.filter((l) => l.day === yday);
+  const favOf = (f) => SAVED.find((x) => x.kind === 'food' && db.sameFood(x.items[0], f));
   // Calories, protein, carbs and fat are all daily targets, set by the coach from a given week.
   const t = db.targetOn(tg, wMon), logs = weekLogs.filter((l) => l.day === FDAY), eaten = sum(logs);
   const wdays = [...Array(7)].map((_, i) => { const d = iso(addDays(parseDay(wMon), i)); return { d, kcal: sum(weekLogs.filter((l) => l.day === d)).kcal }; });
@@ -69,23 +74,41 @@ export async function foodTab() {
         <div class="mbars">${bar('Protein', eaten.protein, 0)}${bar('Carbs', eaten.carbs, 0)}${bar('Fat', eaten.fat, 0)}</div>`}
     </section>
     ${activityPanel(t, acts, wMon, isToday)}
+    <section class="panel prog" id="prog" aria-live="polite"></section>
     ${plans.length ? `<section class="panel plan"><h3 class="grp" style="margin-top:0">Your plan${isToday ? ' for today' : ''}</h3>
       ${MEALS.filter(([k]) => plans.some((p) => p.meal === k)).map(([k, l]) => `<div class="pmeal"><span class="lab">${l}</span>
         ${plans.filter((p) => p.meal === k).map((p) => `<div class="pitem ${loggedPlan.has(p.id) ? 'done' : ''}" data-plan="${esc(p.id)}">
           <div class="txt"><b>${esc(p.title)}</b>${p.details ? `<span>${esc(p.details)}</span>` : ''}${p.kcal != null ? `<small>${macroLine(p)}</small>` : ''}</div>
           ${loggedPlan.has(p.id) ? '<span class="tag">Logged ✓</span>' : `<button class="btn sm ghost" data-logplan>Log it</button>`}</div>`).join('')}</div>`).join('')}
     </section>` : ''}
-    ${MEALS.map(([k, l]) => { const rows = logs.filter((x) => x.meal === k), s = sum(rows); return `<section class="panel meal" data-meal="${k}">
+    ${MEALS.map(([k, l]) => { const rows = logs.filter((x) => x.meal === k), s = sum(rows), yrows = ydayLogs.filter((x) => x.meal === k), mine = SAVED.filter((x) => x.kind === 'meal' && x.meal === k); return `<section class="panel meal" data-meal="${k}">
       <div class="mhead"><h3>${l}</h3><span>${rows.length ? `${kc(s.kcal)} kcal` : ''}</span></div>
-      ${rows.map((x) => `<div class="fitem" data-f="${esc(x.id)}"><div class="txt"><b>${esc(x.name)}</b><span>${x.brand ? esc(x.brand) + ' · ' : ''}${x.grams ? g(x.grams) + ' · ' : ''}${macroLine(x)}</span></div>
-        <span class="acts"><button class="ib" data-editf>Edit</button><button class="ib" data-delf>Remove</button></span></div>`).join('')}
-      <button class="btn sm ghost addf" data-add="${k}">+ Add to ${l.toLowerCase()}</button></section>`; }).join('')}
+      ${rows.map((x) => { const fav = favOf(x); return `<div class="fitem" data-f="${esc(x.id)}"><div class="txt"><b>${esc(x.name)}</b><span>${x.brand ? esc(x.brand) + ' · ' : ''}${x.grams ? g(x.grams) + ' · ' : ''}${macroLine(x)}</span></div>
+        <span class="acts"><button class="ib star${fav ? ' on' : ''}" data-fav aria-label="${fav ? 'In your favourites (tap to take it out)' : 'Save to your favourites'}" title="${fav ? 'In your favourites' : 'Save to favourites'}">${fav ? '★' : '☆'}</button><button class="ib" data-editf>Edit</button><button class="ib" data-delf>Remove</button></span></div>`; }).join('')}
+      ${(!rows.length && yrows.length) || mine.length ? `<div class="mquick">${!rows.length && yrows.length ? `<button class="btn sm ghost" data-same="${k}">↻ Same as ${isToday ? 'yesterday' : 'the day before'} · ${kc(sum(yrows).kcal)} kcal</button>` : ''}${mine.map((m) => `<button class="btn sm ghost" data-usem="${esc(m.id)}">+ ${esc(m.name)} · ${kc(sum(m.items).kcal)} kcal</button>`).join('')}</div>` : ''}
+      <div class="mfoot"><button class="btn sm ghost addf" data-add="${k}">+ Add to ${l.toLowerCase()}</button>${rows.length ? `<button class="ib" data-savemeal="${k}">Save as a meal</button>` : ''}</div></section>`; }).join('')}
     <p class="hint">Food values come from <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, an open database. Check the label if something looks wrong.</p>`;
 
+  drawProgress(g0);
   $('.nday').onclick = (e) => { const b = e.target.closest('[data-d]'); if (!b) return; FDAY = b.dataset.d === '0' ? todayIso() : iso(addDays(parseDay(FDAY), +b.dataset.d)); foodTab(); };
   $('#pane').onclick = async (e) => {
     const hb = e.target.closest('[data-health]'); if (hb) return healthAction(hb);
     const add = e.target.closest('[data-add]'); if (add) return addSheet(add.dataset.add);
+    const same = e.target.closest('[data-same]');
+    if (same) {
+      const k = same.dataset.same, yrows = ydayLogs.filter((x) => x.meal === k); same.disabled = true;
+      try { await db.addFoods(yrows.map((f) => ({ ...db.foodItem(f), day: FDAY, meal: k }))); H.flash(`Added the same ${MEAL[k].toLowerCase()} as the day before (${yrows.length} item${yrows.length > 1 ? 's' : ''}).`); foodTab(); }
+      catch (ex) { H.flash(H.nice(ex.message)); same.disabled = false; }
+      return;
+    }
+    const usem = e.target.closest('[data-usem]');
+    if (usem) {
+      const m = SAVED.find((x) => x.id === usem.dataset.usem), k = usem.closest('[data-meal]').dataset.meal; usem.disabled = true;
+      try { await db.useSaved(m, FDAY, k); H.flash(`${m.name} added.`); foodTab(); }
+      catch (ex) { H.flash(H.nice(ex.message)); usem.disabled = false; }
+      return;
+    }
+    const sm = e.target.closest('[data-savemeal]'); if (sm) return saveMealSheet(sm.dataset.savemeal, logs.filter((x) => x.meal === sm.dataset.savemeal));
     const lp = e.target.closest('[data-logplan]');
     if (lp) {
       const p = plans.find((x) => x.id === lp.closest('[data-plan]').dataset.plan);
@@ -97,6 +120,13 @@ export async function foodTab() {
     }
     const row = e.target.closest('[data-f]'); if (!row) return;
     const item = logs.find((x) => x.id === row.dataset.f);
+    const fb = e.target.closest('[data-fav]');
+    if (fb) {
+      fb.disabled = true; const fav = favOf(item);
+      try { if (fav) { await db.deleteSaved(fav.id); H.flash(`${item.name} taken out of your favourites.`); } else { await db.saveFavourite(item); H.flash(`${item.name} saved. It's under Saved when you add food.`); } foodTab(); }
+      catch (ex) { H.flash(H.nice(ex.message)); fb.disabled = false; }
+      return;
+    }
     if (e.target.closest('[data-editf]')) return editSheet(item);
     const del = e.target.closest('[data-delf]');
     if (del && H.armed(del)) { try { await db.deleteFood(item.id); foodTab(); } catch (ex) { H.flash(H.nice(ex.message)); } }
@@ -153,11 +183,14 @@ function sheet(title, body) {
 function closeSheet() { $('#sheet')?.remove(); document.documentElement.classList.remove('noscroll'); }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
-let ADDMODE = 'search', LASTQ = '';
+// SAVED: the member's favourites and saved meals, refreshed each time the Nutrition tab draws.
+let ADDMODE = null, LASTQ = '', SAVED = [], HASLOGS = false;
 function addSheet(meal, quick = null) {
   if (quick) ADDMODE = 'quick';
+  // First time: open where a one-tap add is most likely (saved, then recent), else search.
+  if (!ADDMODE) ADDMODE = SAVED.length ? 'saved' : HASLOGS ? 'recent' : 'search';
   const body = sheet(`Add to ${MEAL[meal].toLowerCase()}`, `
-    <div class="seg" role="tablist">${[['search', 'Search'], ['scan', 'Barcode'], ['recent', 'Recent'], ['quick', 'Quick add']].map(([k, l]) => `<button type="button" role="tab" data-mode="${k}" class="${k === ADDMODE ? 'active' : ''}">${l}</button>`).join('')}</div>
+    <div class="seg" role="tablist">${[['saved', 'Saved'], ['recent', 'Recent'], ['search', 'Search'], ['scan', 'Scan'], ['quick', 'Quick add']].map(([k, l]) => `<button type="button" role="tab" data-mode="${k}" class="${k === ADDMODE ? 'active' : ''}">${l}</button>`).join('')}</div>
     <div id="amode"></div>`);
   const draw = () => {
     $$('[data-mode]', body).forEach((b) => b.classList.toggle('active', b.dataset.mode === ADDMODE));
@@ -184,27 +217,46 @@ function addSheet(meal, quick = null) {
         catch (ex) { $('#bres', box).innerHTML = `<p class="error">${esc(ex.message === 'no-scanner' ? 'This browser can\'t scan. Type the number instead.' : ex.message)}</p>`; }
       });
       $('#bq', box).onsubmit = (e) => { e.preventDefault(); look($('#bq-n', box).value); };
+    } else if (ADDMODE === 'saved') {
+      const meals = SAVED.filter((x) => x.kind === 'meal'), favs = SAVED.filter((x) => x.kind === 'food');
+      const srow = (x) => `<div class="resrow"><button type="button" class="res" data-s="${esc(x.id)}"><b>${esc(x.name)}</b><span>${x.items.length > 1 ? `${x.items.length} foods · ` : x.items[0].grams ? g(x.items[0].grams) + ' · ' : ''}${macroLine(sum(x.items))}</span></button><button type="button" class="ib" data-sdel="${esc(x.id)}" aria-label="Remove ${esc(x.name)} from saved">✕</button></div>`;
+      box.innerHTML = SAVED.length ? `<p class="hint">Tap one to add it straight in. You can change the amount after with Edit.</p>
+        ${meals.length ? `<h3 class="grp">Your meals</h3><div class="reslist">${meals.map(srow).join('')}</div>` : ''}
+        ${favs.length ? `<h3 class="grp">Favourite foods</h3><div class="reslist">${favs.map(srow).join('')}</div>` : ''}`
+        : '<p class="hint">Nothing saved yet. Tap ☆ next to any food you\'ve logged to keep it here, or tap "Save as a meal" under a meal to add the whole thing in one tap next time.</p>';
+      box.onclick = async (ev) => {
+        const d = ev.target.closest('[data-sdel]');
+        if (d) { if (!H.armed(d)) return; try { await db.deleteSaved(d.dataset.sdel); SAVED = SAVED.filter((x) => x.id !== d.dataset.sdel); draw(); } catch (ex) { H.flash(H.nice(ex.message)); } return; }
+        const r = ev.target.closest('[data-s]'); if (!r) return;
+        const x = SAVED.find((y) => y.id === r.dataset.s); r.disabled = true;
+        try { await db.useSaved(x, FDAY, meal); closeSheet(); H.flash(`${x.name} added to ${MEAL[meal].toLowerCase()}.`); foodTab(); }
+        catch (ex) { H.flash(H.nice(ex.message)); r.disabled = false; }
+      };
     } else if (ADDMODE === 'recent') {
       box.innerHTML = '<p class="hint">Loading…</p>';
       db.recentFoods().then((list) => {
-        box.innerHTML = list.length ? `<div class="reslist">${list.map((f, i) => `<button type="button" class="res" data-i="${i}"><b>${esc(f.name)}</b><span>${f.brand ? esc(f.brand) + ' · ' : ''}${f.grams ? g(f.grams) + ' · ' : ''}${macroLine(f)}</span></button>`).join('')}</div>` : '<p class="hint">Foods you log will show here, so you can add them again in one tap.</p>';
-        $('.reslist', box)?.addEventListener('click', (ev) => {
-          const r = ev.target.closest('[data-i]'); if (!r) return; const f = list[+r.dataset.i];
-          if (f.per100) portionView(meal, { name: f.name, brand: f.brand, barcode: f.barcode, per100: f.per100, serving_g: f.grams || null });
-          else addRow(meal, { name: f.name, brand: f.brand, barcode: f.barcode, grams: f.grams, kcal: f.kcal, protein: f.protein, carbs: f.carbs, fat: f.fat });
-        });
+        const fav = (f) => SAVED.some((x) => x.kind === 'food' && db.sameFood(x.items[0], f));
+        box.innerHTML = list.length ? `<p class="hint">Tap one to add it again, same amount as last time. ☆ keeps it in Saved.</p><div class="reslist">${list.map((f, i) => `<div class="resrow"><button type="button" class="res" data-i="${i}"><b>${esc(f.name)}</b><span>${f.brand ? esc(f.brand) + ' · ' : ''}${f.grams ? g(f.grams) + ' · ' : ''}${macroLine(f)}</span></button><button type="button" class="ib star${fav(f) ? ' on' : ''}" data-star="${i}" aria-label="${fav(f) ? 'In your favourites' : 'Save to your favourites'}">${fav(f) ? '★' : '☆'}</button></div>`).join('')}</div>` : '<p class="hint">Foods you log will show here, so you can add them again in one tap.</p>';
+        box.onclick = async (ev) => {
+          const st = ev.target.closest('[data-star]');
+          if (st) { const f = list[+st.dataset.star]; if (fav(f)) return H.flash('Already in your favourites.'); st.disabled = true; try { await db.saveFavourite(f); SAVED = await db.savedFoods(); st.textContent = '★'; st.classList.add('on'); H.flash(`${f.name} saved to favourites.`); } catch (ex) { H.flash(H.nice(ex.message)); } st.disabled = false; return; }
+          const r = ev.target.closest('[data-i]'); if (r) addRow(meal, db.foodItem(list[+r.dataset.i]));
+        };
       }).catch((ex) => { box.innerHTML = `<p class="error">${esc(H.nice(ex.message))}</p>`; });
     } else {
       const q = quick || {};
       box.innerHTML = `<form id="qa" novalidate><div class="field"><label for="qa-n">What was it?</label><input id="qa-n" maxlength="120" value="${esc(q.name || '')}" placeholder="Homemade lasagne"></div>
         <div class="four">${[['kcal', 'Calories'], ['protein', 'Protein g'], ['carbs', 'Carbs g'], ['fat', 'Fat g']].map(([k, l]) => `<div class="field"><label for="qa-${k}">${l}</label><input id="qa-${k}" inputmode="decimal" value="${esc(q[k] ?? '')}"></div>`).join('')}</div>
+        <label class="chk"><input type="checkbox" id="qa-fav"> Save to my favourites too</label>
         <button class="btn" style="width:100%">Add</button><p class="error" hidden role="alert"></p></form>`;
       $('#qa', box).onsubmit = (e) => {
         e.preventDefault(); const err = $('.error', box), v = (k) => parseFloat(String($('#qa-' + k, box).value).replace(',', '.'));
         const name = $('#qa-n', box).value.trim(), kcal = v('kcal');
         if (!name) { err.textContent = 'Give it a name.'; err.hidden = false; return; }
         if (!(kcal >= 0 && kcal <= 10000)) { err.textContent = 'Enter the calories (0 is fine for a zero-calorie drink).'; err.hidden = false; return; }
-        addRow(meal, { name, kcal: r0(kcal), protein: r1(v('protein') || 0), carbs: r1(v('carbs') || 0), fat: r1(v('fat') || 0), plan_id: q.plan_id || null });
+        const row = { name, kcal: r0(kcal), protein: r1(v('protein') || 0), carbs: r1(v('carbs') || 0), fat: r1(v('fat') || 0) };
+        if ($('#qa-fav', box).checked) db.saveFavourite(row).catch(() => H.flash("Couldn't save it to favourites."));
+        addRow(meal, { ...row, plan_id: q.plan_id || null });
       };
     }
   };
@@ -219,16 +271,38 @@ function portionView(meal, f) {
     <div class="chips">${f.serving_g ? `<button type="button" class="chip" data-gr="${f.serving_g}">1 serving (${r1(f.serving_g)}g)</button>` : ''}<button type="button" class="chip" data-gr="100">100g</button>${f.serving_g ? `<button type="button" class="chip" data-gr="${f.serving_g * 2}">2 servings</button>` : ''}</div>
     <div class="field"><label for="pv-g">How much? (grams or ml)</label><input id="pv-g" inputmode="decimal" value="${r1(f.serving_g || 100)}"></div>
     <div class="ptot" id="pv-t"></div>
+    ${SAVED.some((x) => x.kind === 'food' && db.sameFood(x.items[0], f)) ? '' : '<label class="chk"><input type="checkbox" id="pv-fav"> Save to my favourites too</label>'}
     <button class="btn" type="button" id="pv-add" style="width:100%">Add</button><button class="btn ghost" type="button" id="pv-back" style="width:100%;margin-top:8px">Back</button>`);
   const totals = () => { const gr = parseFloat($('#pv-g', body).value.replace(',', '.')) || 0; const p = food.portion(f.per100, gr); $('#pv-t', body).innerHTML = `<b>${kc(p.kcal)} kcal</b><span>Protein ${r1(p.protein)}g · Carbs ${r1(p.carbs)}g · Fat ${r1(p.fat)}g</span>`; return { gr, p }; };
   $('#pv-g', body).oninput = totals; totals();
   $('.chips', body).onclick = (e) => { const c = e.target.closest('[data-gr]'); if (c) { $('#pv-g', body).value = r1(c.dataset.gr); totals(); } };
   $('#pv-back', body).onclick = () => addSheet(meal);
-  $('#pv-add', body).onclick = () => { const { gr, p } = totals(); if (!(gr > 0 && gr <= 5000)) return H.flash('Enter an amount in grams.'); addRow(meal, { name: f.name, brand: f.brand, barcode: f.barcode, grams: r1(gr), ...p, per100: f.per100 }); };
+  $('#pv-add', body).onclick = async () => {
+    const { gr, p } = totals(); if (!(gr > 0 && gr <= 5000)) return H.flash('Enter an amount in grams.');
+    const row = { name: f.name, brand: f.brand, barcode: f.barcode, grams: r1(gr), ...p, per100: f.per100 };
+    if ($('#pv-fav', body)?.checked) await db.saveFavourite(row).catch(() => H.flash("Couldn't save it to favourites."));
+    addRow(meal, row);
+  };
 }
 async function addRow(meal, row) {
-  try { await db.addFood({ day: FDAY, meal, ...row }); closeSheet(); H.flash(`${row.name} added to ${MEAL[meal].toLowerCase()}.`); foodTab(); }
+  try { await db.addFood({ day: FDAY, meal, ...row }); closeSheet(); H.flash(`${row.name}${row.grams ? ` (${g(row.grams)})` : ''} added to ${MEAL[meal].toLowerCase()}.`); foodTab(); }
   catch (ex) { H.flash(H.nice(ex.message)); }
+}
+// Saves what's in a meal now as one tap for next time ("My usual breakfast").
+function saveMealSheet(meal, rows) {
+  const body = sheet('Save as a meal', `
+    <p class="hint">Next time, one tap under ${esc(MEAL[meal].toLowerCase())} adds all of this.</p>
+    <div class="field"><label for="sm-n">Call it</label><input id="sm-n" maxlength="60" value="My ${esc(MEAL[meal].toLowerCase())}"></div>
+    <div class="reslist">${rows.map((x) => `<div class="res static"><b>${esc(x.name)}</b><span>${x.grams ? g(x.grams) + ' · ' : ''}${macroLine(x)}</span></div>`).join('')}</div>
+    <p class="hint">Total: ${macroLine(sum(rows))}</p>
+    <button class="btn" type="button" id="sm-save" style="width:100%">Save meal</button>`);
+  const n = $('#sm-n', body); setTimeout(() => n.select(), 50);
+  $('#sm-save', body).onclick = async (e) => {
+    const name = n.value.trim(); if (!name) return H.flash('Give it a name, like "Usual breakfast".');
+    e.target.disabled = true;
+    try { await db.saveMeal(name, meal, rows); closeSheet(); H.flash(`Saved. Tap "+ ${name}" under ${MEAL[meal].toLowerCase()} next time.`); foodTab(); }
+    catch (ex) { H.flash(H.nice(ex.message)); e.target.disabled = false; }
+  };
 }
 function editSheet(item) {
   const body = sheet('Change this entry', `
@@ -294,6 +368,7 @@ export async function burnTab() {
     </div>
     ${rated.length ? `<div class="bgrid">${rated.map(({ r, c }) => `<button type="button" class="bcard lvl-${c.all}" data-u="${esc(r.user_id)}">
       <div class="bhead"><span class="bname">${dot(c.all)}<b>${esc(r.name || r.email)}</b></span><small>${r.last_logged ? `last logged ${esc(dayLabel(parseDay(r.last_logged)))}` : 'nothing logged yet'}</small></div>
+      ${r.weight_now != null || r.bf_start != null ? `<p class="bcline">${r.weight_now != null ? `<span>Weight <b>${kg(r.weight_now)}</b>${r.weight_start != null && r.weight_start !== r.weight_now ? ` <em class="${r.weight_now < r.weight_start ? 'down' : 'up'}">${r.weight_now < r.weight_start ? '−' : '+'}${kg(Math.abs(r.weight_now - r.weight_start))}</em>` : ''}</span>` : ''}${r.bf_start != null ? `<span>Body fat <b>${r.bf_start}%</b>${r.bf_end != null ? ` → <b>${r.bf_end}%</b> <em class="${r.bf_end < r.bf_start ? 'down' : 'up'}">${r.bf_end < r.bf_start ? '−' : '+'}${Math.abs(Math.round((r.bf_end - r.bf_start) * 10) / 10)} pts</em>` : ' at the start'}</span>` : ''}</p>` : ''}
       <div class="bstats">
         <div class="bst ${c.kcal}"><span>Calories</span><b>${r.avg_kcal != null ? kc(r.avg_kcal) : '–'}</b><small>${(() => { const kt = r.kcal_target ?? (r.kcal_week ? Math.round(r.kcal_week / 7) : null); return kt ? `a day, target ${kc(kt)}${r.avg_kcal != null ? ` (${r.avg_kcal >= kt ? '+' : ''}${Math.round((r.avg_kcal - kt) / kt * 100)}%)` : ''}` : 'no target set'; })()}</small></div>
         <div class="bst ${c.protein}"><span>Protein</span><b>${r.avg_protein != null ? r0(r.avg_protein) + 'g' : '–'}</b><small>${r.protein_target ? `target ${r.protein_target}g${r.avg_protein != null ? ` · ${Math.round(r.avg_protein / r.protein_target * 100)}%` : ''}` : 'no target set'}</small></div>
@@ -357,6 +432,7 @@ async function clientView() {
           ${rows.length ? MEALS.filter(([k]) => rows.some((r) => r.meal === k)).map(([k, l]) => `<div class="fdm"><span class="lab">${l}</span>${rows.filter((r) => r.meal === k).map((r) => `<div class="fdi"><span>${esc(r.name)}${r.grams ? ` (${g(r.grams)})` : ''}</span><small>${macroLine(r)}</small></div>`).join('')}</div>`).join('') : ''}</details>`; }).join('')}
       </section>
     </div>
+    <section class="panel bodyc" id="bc" style="margin-top:18px"></section>
     <section class="panel" style="margin-top:18px"><div class="formrow" style="justify-content:space-between"><h3 class="grp" style="margin:0">Meal plan</h3>
       <div class="pnav"><button class="ib" data-pd="-1" aria-label="Previous day">‹</button><input id="pday" type="date" value="${PDAY}" aria-label="Plan day"><button class="ib" data-pd="1" aria-label="Next day">›</button></div></div>
       <div class="weekstrip">${[...Array(7)].map((_, i) => { const d = iso(addDays(pMon, i)), n = plans.filter((p) => p.day === d).length; return `<button type="button" class="${d === PDAY ? 'on' : ''}" data-day="${d}"><span>${parseDay(d).toLocaleDateString('en-GB', { weekday: 'short' })}</span><b>${parseDay(d).getDate()}</b><small>${n ? `${n} item${n > 1 ? 's' : ''}` : '–'}</small></button>`; }).join('')}</div>
@@ -379,6 +455,7 @@ async function clientView() {
     </section>`;
 
   $('#back').onclick = () => { CLIENT = null; burnTab(); };
+  drawBody(g0, c);
   $$('[data-cw]').forEach((b) => (b.onclick = () => { CWEEK = iso(addDays(parseDay(CWEEK), +b.dataset.cw)); if (CWEEK > iso(monday())) CWEEK = iso(monday()); clientView(); }));
   // Targets
   // The macros' calories at 4/4/9 kcal per gram, against the calories a day.
@@ -425,4 +502,151 @@ async function clientView() {
   $('#cp-next').onclick = () => doCopy(u, week.map((d) => ({ from: d, to: iso(addDays(parseDay(d), 7)) })), 'to next week');
   $('#cp-dayweek').onclick = () => doCopy(u, week.filter((d) => d !== PDAY).map((d) => ({ from: PDAY, to: d })), `from ${dayLabel(parseDay(PDAY))} to the rest of the week`);
   $('#cp-other').onclick = () => { const to = $('#cp-who').value; if (!to) return H.flash('Pick who to copy to.'); const name = $('#cp-who').selectedOptions[0].textContent; doCopy(to, week.map((d) => ({ from: d, to: d })), `to ${name}`); };
+}
+
+// ============================================================================
+// Weigh-ins and caliper tests (supabase/009_body_comp.sql)
+// Members log their weight; coaches log weight too and do the caliper test at the start and end of
+// each Burn block. Body fat % comes from the skinfolds, age and sex (js/bodyfat.js).
+// ============================================================================
+const signed = (v, unit) => `${v < 0 ? '−' : '+'}${unit === 'kg' ? kg(Math.abs(v)) : `${Math.abs(Math.round(v * 10) / 10)}${unit}`}`;
+const methodName = (p) => { const m = METHODS.find(([k]) => k === p); return m ? `${m[1]} (${m[2]})` : p; };
+// The Burn block a member is on: the nutrition programme's start date and length.
+function burnBlock() {
+  const t = (H.tracks?.() || []).filter((x) => x.nutrition && x.starts_on).sort((a, b) => b.starts_on.localeCompare(a.starts_on))[0];
+  return t ? { start: t.starts_on, weeks: t.weeks || null } : null;
+}
+const fatKg = (test) => (test?.weight_kg && test.body_fat != null ? test.weight_kg * test.body_fat / 100 : null);
+
+// ---------- Member: Progress on the Nutrition tab ----------
+async function drawProgress(g0) {
+  const el = $('#prog'); if (!el) return;
+  const me = H.me(), block = burnBlock(), from = block?.start || iso(addDays(new Date(), -84));
+  let wis, tests;
+  try { [wis, tests] = await Promise.all([db.weighins(me.user_id, iso(addDays(parseDay(from), -14)), todayIso()), db.skinfolds(me.user_id)]); }
+  catch { el.remove(); return; }
+  if (g0 !== H.gen() || !document.body.contains(el)) return;
+  const inBlock = wis.filter((w) => w.day >= from), start = inBlock[0] || null, now = wis.at(-1) || null, onDay = wis.find((w) => w.day === FDAY);
+  const cur = tests.length ? tests.filter((x) => x.block_start === tests[0].block_start) : [];
+  const ts = cur.find((x) => x.stage === 'start'), te = cur.find((x) => x.stage === 'end');
+  const isToday = FDAY === todayIso();
+  el.innerHTML = `<div class="mhead"><h3>Progress</h3><span>${block ? `The Burn from ${esc(dayLabel(parseDay(block.start)))}` : ''}</span></div>
+    <div class="astats">
+      <div><b>${now ? kg(now.weight_kg) : '–'}</b><span>${now ? `weight · ${esc(stone(now.weight_kg))}` : 'weight'}</span></div>
+      <div><b class="${start && now && now.weight_kg < start.weight_kg ? 'good' : ''}">${start && now && start.id !== now.id ? signed(now.weight_kg - start.weight_kg, 'kg') : '–'}</b><span>since the start${start ? ` (${kg(start.weight_kg)})` : ''}</span></div>
+      <div><b class="${ts && te && te.body_fat < ts.body_fat ? 'good' : ''}">${te ? `${te.body_fat}%` : ts ? `${ts.body_fat}%` : '–'}</b><span>${te && ts ? `body fat, ${signed(te.body_fat - ts.body_fat, ' pts')}` : ts ? 'body fat at the start' : 'body fat'}</span></div>
+    </div>
+    <form class="formrow wform" id="wi" novalidate><label for="wi-kg">${onDay ? `Weight ${isToday ? 'today' : 'that day'}` : `Log ${isToday ? "today's" : "that day's"} weight`}</label>
+      <span class="kgin"><input id="wi-kg" inputmode="decimal" placeholder="e.g. 82.4" value="${onDay ? onDay.weight_kg : ''}" aria-describedby="wi-st"><span>kg</span></span>
+      <button class="btn sm">${onDay ? 'Update' : 'Save'}</button></form>
+    <p class="hint" id="wi-st">${onDay ? esc(stone(onDay.weight_kg)) : 'Weigh first thing in the morning for the fairest number.'}</p>
+    <p class="hint" style="margin-bottom:0">${ts ? `Caliper test at the start: <b>${ts.body_fat}%</b> body fat (${esc(dayLabel(parseDay(ts.tested_on)))}).` : 'Your coach does a caliper test at the start of The Burn.'} ${te ? `At the end: <b>${te.body_fat}%</b>${fatKg(ts) != null && fatKg(te) != null ? `, that's ${kg(Math.abs(fatKg(ts) - fatKg(te)))} of fat ${fatKg(te) < fatKg(ts) ? 'lost' : 'gained'}` : ''}.` : ts ? 'Your coach does the end test in the last week.' : ''}</p>`;
+  const inp = $('#wi-kg', el);
+  inp.oninput = () => { const v = parseFloat(inp.value.replace(',', '.')); $('#wi-st', el).textContent = v >= 25 && v <= 350 ? stone(v) : ''; };
+  $('#wi', el).onsubmit = async (e) => {
+    e.preventDefault(); const v = Math.round(parseFloat(inp.value.replace(',', '.')) * 10) / 10;
+    if (!(v >= 25 && v <= 350)) return H.flash('Enter your weight in kg, like 82.4.');
+    try { await db.saveWeighin(me.user_id, FDAY, v); H.flash(`Weight saved: ${kg(v)}.`); drawProgress(H.gen()); } catch (ex) { H.flash(H.nice(ex.message)); }
+  };
+}
+
+// ---------- Coach: Body composition on a client's page ----------
+async function drawBody(g0, c) {
+  const el = $('#bc'); if (!el) return;
+  const u = c.user_id, block = c.block_start || null, from = block || iso(addDays(new Date(), -84));
+  const [wis, tests] = await Promise.all([db.weighins(u, iso(addDays(parseDay(from), -14)), todayIso()), db.skinfolds(u)]);
+  if (g0 !== H.gen() || !document.body.contains(el)) return;
+  const bs = block || iso(monday()), here = tests.filter((x) => x.block_start === bs);
+  const ts = here.find((x) => x.stage === 'start'), te = here.find((x) => x.stage === 'end');
+  const inBlock = wis.filter((w) => w.day >= from), first = inBlock[0];
+  const end = block && c.block_weeks ? iso(addDays(parseDay(block), c.block_weeks * 7 - 1)) : null;
+  const card = (stage, x) => `<div class="bctest">
+      <span class="lab">${stage === 'start' ? 'Start of The Burn' : 'End of The Burn'}</span>
+      ${x ? `<b>${x.body_fat}%</b><span>${esc(methodName(x.protocol))} · ${esc(dayLabel(parseDay(x.tested_on)))}${x.weight_kg ? ` · ${kg(x.weight_kg)}, ${kg(fatKg(x))} fat, ${kg(x.weight_kg - fatKg(x))} lean` : ''}</span>
+        <button class="ib" type="button" data-test="${stage}">Edit</button>`
+      : `<span>${stage === 'end' && !ts ? 'Do the start test first.' : stage === 'end' && end ? `Due in the last week (ends ${esc(dayLabel(parseDay(end)))}).` : 'Not done yet.'}</span>
+        <button class="btn sm ${stage === 'end' && !ts ? 'ghost' : ''}" type="button" data-test="${stage}">Add ${stage} test</button>`}</div>`;
+  el.innerHTML = `<h3 class="grp" style="margin-top:0">Body composition</h3>
+    ${block ? '' : '<p class="hint">The Burn programme has no start date, so tests are filed under this week. Set the start date on the Programming tab.</p>'}
+    <div class="split">
+      <div>
+        <div class="bctests">${card('start', ts)}${card('end', te)}</div>
+        ${ts && te ? `<p class="wktot">${dot(te.body_fat < ts.body_fat ? 'g' : 'r')}Body fat <b>${signed(te.body_fat - ts.body_fat, ' pts')}</b>${fatKg(ts) != null && fatKg(te) != null ? ` · fat ${signed(fatKg(te) - fatKg(ts), 'kg')} · lean ${signed((te.weight_kg - fatKg(te)) - (ts.weight_kg - fatKg(ts)), 'kg')}` : ''}${ts.protocol !== te.protocol ? ' · different methods, so treat the change with care' : ''}</p>` : ''}
+      </div>
+      <div>
+        <form class="formrow wform" id="cw" novalidate><input id="cw-d" type="date" value="${todayIso()}" max="${todayIso()}" aria-label="Weigh-in date"><span class="kgin"><input id="cw-kg" inputmode="decimal" placeholder="Weight" aria-label="Weight in kg"><span>kg</span></span><button class="btn sm">Add weigh-in</button></form>
+        ${wis.length ? `<div class="wlist">${wis.slice().reverse().slice(0, 12).map((w) => `<div class="rw" data-w="${esc(w.id)}"><div class="txt"><b>${kg(w.weight_kg)}</b><span>${esc(dayLabel(parseDay(w.day)))} · ${esc(stone(w.weight_kg))}${first && w.day > first.day ? ` · ${signed(w.weight_kg - first.weight_kg, 'kg')} since the start` : w === first ? ' · start' : ''}</span></div><div class="acts"><button class="ib" type="button" data-wdel>Delete</button></div></div>`).join('')}</div>`
+          : '<p class="hint">No weigh-ins yet. They can log their own on their Nutrition tab, or add them here.</p>'}
+      </div>
+    </div>`;
+  el.onclick = async (e) => {
+    const t = e.target.closest('[data-test]'); if (t) return testSheet(c, bs, t.dataset.test, t.dataset.test === 'start' ? ts : te, ts, wis);
+    const d = e.target.closest('[data-wdel]');
+    if (d && H.armed(d)) { try { await db.deleteWeighin(d.closest('[data-w]').dataset.w); drawBody(H.gen(), c); } catch (ex) { H.flash(H.nice(ex.message)); } }
+  };
+  $('#cw', el).onsubmit = async (e) => {
+    e.preventDefault(); const v = Math.round(parseFloat($('#cw-kg', el).value.replace(',', '.')) * 10) / 10, day = $('#cw-d', el).value;
+    if (!(v >= 25 && v <= 350)) return H.flash('Enter the weight in kg, like 82.4.');
+    if (!day || day > todayIso()) return H.flash('Pick the day they were weighed.');
+    try { await db.saveWeighin(u, day, v); H.flash('Weigh-in saved.'); drawBody(H.gen(), c); } catch (ex) { H.flash(H.nice(ex.message)); }
+  };
+}
+
+// The caliper test form: pick the method (3, 7 or 4 sites), then only those sites are asked for.
+function testSheet(c, blockStart, stage, existing, startTest, wis) {
+  const base = existing || (stage === 'end' && startTest ? { protocol: startTest.protocol, sex: startTest.sex, age: startTest.age } : {});
+  const st = { protocol: base.protocol || 'jp7', sex: base.sex || '', age: base.age || '', sites: { ...(existing?.sites || {}) } };
+  const day0 = existing?.tested_on || todayIso();
+  const wOn = (d) => (wis.filter((w) => w.day <= d).at(-1) || null)?.weight_kg ?? '';
+  const body = sheet(`${stage === 'start' ? 'Start' : 'End'} caliper test · ${c.name || c.email}`, `
+    <div class="field"><span class="lab">Method</span><div class="chips" id="t-m">${METHODS.map(([k, n, who]) => `<button type="button" class="chip ${k === st.protocol ? 'on' : ''}" data-m="${k}">${n}<small>${who}</small></button>`).join('')}</div></div>
+    ${stage === 'end' && startTest ? `<p class="hint" id="t-same">The start test used ${esc(methodName(startTest.protocol))}. Use the same method so the change is fair.</p>` : ''}
+    <div class="two"><div class="field"><span class="lab">Sex</span><div class="chips" id="t-s">${[['male', 'Male'], ['female', 'Female']].map(([k, l]) => `<button type="button" class="chip ${k === st.sex ? 'on' : ''}" data-s="${k}">${l}</button>`).join('')}</div></div>
+      <div class="field"><label for="t-age">Age</label><input id="t-age" inputmode="numeric" value="${esc(String(st.age))}" placeholder="35"></div></div>
+    <div class="two"><div class="field"><label for="t-d">Tested on</label><input id="t-d" type="date" value="${day0}" max="${todayIso()}"></div>
+      <div class="field"><label for="t-w">Weight (kg)</label><input id="t-w" inputmode="decimal" value="${existing?.weight_kg ?? wOn(day0)}" placeholder="82.4"></div></div>
+    <div id="t-sites"></div>
+    <div class="ptot" id="t-res"></div>
+    <div class="field"><label for="t-n">Note (optional)</label><input id="t-n" maxlength="300" value="${esc(existing?.note || '')}"></div>
+    <button class="btn" type="button" id="t-save" style="width:100%">Save test</button>
+    ${existing ? '<button class="btn ghost" type="button" id="t-del" style="width:100%;margin-top:8px">Delete this test</button>' : ''}`);
+  const num = (id) => parseFloat(String($(id, body).value).replace(',', '.'));
+  const result = () => {
+    st.age = parseInt($('#t-age', body).value, 10) || '';
+    const bf = st.sex ? bodyFat(st.protocol, st.sex, st.age, st.sites) : null, w = num('#t-w');
+    $('#t-res', body).innerHTML = !st.sex ? '<span>Pick male or female to see the result.</span>'
+      : bf == null ? `<span>Fill in ${st.age ? 'each site' : 'the age and each site'} to see the body fat.</span>`
+      : `<b>${bf}% body fat</b><span>${w >= 25 ? `${kg(w * bf / 100)} fat · ${kg(w - w * bf / 100)} lean · ` : ''}sum of sites ${Math.round(sitesFor(st.protocol, st.sex).reduce((a, k) => a + +st.sites[k], 0) * 10) / 10} mm</span>`;
+    return bf;
+  };
+  const drawSites = () => {
+    const need = st.sex ? sitesFor(st.protocol, st.sex) : [];
+    $('#t-sites', body).innerHTML = need.length ? `<span class="lab">Skinfolds (mm)</span><div class="four">${need.map((k) => `<div class="field"><label for="t-${k}">${SITE_LABEL[k]}</label><input id="t-${k}" data-site="${k}" inputmode="decimal" value="${st.sites[k] ?? ''}"></div>`).join('')}</div>` : '';
+    result();
+  };
+  $('#t-m', body).onclick = (e) => { const b = e.target.closest('[data-m]'); if (!b) return; st.protocol = b.dataset.m; $$('[data-m]', body).forEach((x) => x.classList.toggle('on', x === b)); drawSites(); };
+  $('#t-s', body).onclick = (e) => { const b = e.target.closest('[data-s]'); if (!b) return; st.sex = b.dataset.s; $$('[data-s]', body).forEach((x) => x.classList.toggle('on', x === b)); drawSites(); };
+  $('#t-sites', body).oninput = (e) => { const k = e.target.dataset.site; if (k) { st.sites[k] = parseFloat(e.target.value.replace(',', '.')) || ''; result(); } };
+  $('#t-age', body).oninput = result; $('#t-w', body).oninput = result;
+  $('#t-d', body).onchange = () => { if (!$('#t-w', body).value) $('#t-w', body).value = wOn($('#t-d', body).value); result(); };
+  drawSites();
+  $('#t-save', body).onclick = async (e) => {
+    const bf = result(), w = num('#t-w'), day = $('#t-d', body).value;
+    if (!st.sex) return H.flash('Pick male or female.');
+    if (!(st.age >= 16 && st.age <= 90)) return H.flash('Enter their age (16 to 90).');
+    if (bf == null) return H.flash('Fill in every skinfold in mm.');
+    if (!day || day > todayIso()) return H.flash('Pick the day of the test.');
+    if ($('#t-w', body).value && !(w >= 25 && w <= 350)) return H.flash('Enter the weight in kg, like 82.4, or leave it empty.');
+    const need = sitesFor(st.protocol, st.sex), sites = Object.fromEntries(need.map((k) => [k, +st.sites[k]]));
+    e.target.disabled = true;
+    try {
+      await db.saveSkinfold({ user_id: c.user_id, stage, block_start: blockStart, tested_on: day, protocol: st.protocol, sex: st.sex, age: st.age, weight_kg: w >= 25 ? Math.round(w * 10) / 10 : null, sites, note: $('#t-n', body).value.trim() || null });
+      if (w >= 25) await db.saveWeighin(c.user_id, day, Math.round(w * 10) / 10).catch(() => {});
+      closeSheet(); H.flash(`${stage === 'start' ? 'Start' : 'End'} test saved: ${bf}% body fat.`); drawBody(H.gen(), c);
+    } catch (ex) { H.flash(H.nice(ex.message)); e.target.disabled = false; }
+  };
+  $('#t-del', body)?.addEventListener('click', async (e) => {
+    if (!H.armed(e.target)) return;
+    try { await db.deleteSkinfold(existing.id); closeSheet(); drawBody(H.gen(), c); } catch (ex) { H.flash(H.nice(ex.message)); }
+  });
 }

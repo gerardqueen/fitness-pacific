@@ -233,7 +233,7 @@ async function openTab(k) {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && NUTRITION && health.isOn()) health.sync().then((n) => { if (n && TAB === 'food') openTab('food'); }).catch(() => {});
 });
-burn.init({ flash: (m) => flash(m), nice: (m) => nice(m), armed: (b) => armed(b), gen: () => GEN, me: () => ME });
+burn.init({ flash: (m) => flash(m), nice: (m) => nice(m), armed: (b) => armed(b), gen: () => GEN, me: () => ME, tracks: () => TRACKS });
 function armed(btn) {
   if (btn.classList.contains('armed')) return true;
   btn.classList.add('armed'); btn.dataset.label = btn.textContent; btn.textContent = 'Sure?';

@@ -544,3 +544,40 @@ html.noscroll{overflow:hidden}
 .act .formrow{flex-wrap:wrap}
 .wktot.steps{margin-top:0;font-size:14px}
 .wktot.steps b{font-size:20px}
+
+/* Favourites, saved meals and same-as-yesterday (The Burn) */
+.resrow{display:flex;gap:6px;align-items:stretch}
+.resrow .res{flex:1;min-width:0}
+.res.static{cursor:default}
+.ib.star{font-size:18px;line-height:1;min-width:40px}
+.ib.star.on{color:var(--accent,#fa560a);border-color:var(--accent,#fa560a)}
+.mquick{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+.mquick .btn{border-color:var(--accent,#fa560a);white-space:normal;text-align:left;max-width:100%;line-height:1.3}
+.mfoot{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:8px}
+.mfoot .addf{margin:0}
+.chk{display:flex;gap:10px;align-items:center;margin:12px 0;font-size:15px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--accent,#fa560a)}
+#sheet .seg{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}#sheet .seg button{white-space:nowrap;flex:1 0 auto;padding-left:10px;padding-right:10px}
+
+/* Weigh-ins and caliper tests (The Burn) */
+.prog{display:grid;gap:12px}
+.astats b.good,.bcline em.down{color:#3fbf7f}
+.bcline em.up{color:#f0a640}
+.wform{flex-wrap:wrap;align-items:center;gap:8px}
+.wform label{font:600 14px/1.2 var(--cond);letter-spacing:.6px;text-transform:uppercase;color:var(--mute);flex-basis:100%}
+.kgin{display:inline-flex;align-items:center;gap:6px}
+.kgin input{width:110px}
+.kgin span{color:var(--mute)}
+.bcline{display:flex;flex-wrap:wrap;gap:4px 14px;margin:2px 0 8px;font-size:14px;color:var(--mute)}
+.bcline b{color:var(--text)}
+.bcline em{font-style:normal;font-weight:600}
+.bctests{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.bctest{display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:12px;border-radius:10px;background:#141415}
+.bctest b{font:400 34px/1 var(--display)}
+.bctest>span:not(.lab){font-size:13px;color:var(--mute)}
+.bctest .btn,.bctest .ib{margin-top:6px}
+.wlist{display:grid;margin-top:10px}
+#t-m .chip,#t-s .chip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border-radius:10px;padding:9px 12px}
+#t-m .chip small{font-size:11px;opacity:.75;text-transform:none;letter-spacing:0}
+.chip.on{background:var(--accent,#fa560a);border-color:var(--accent,#fa560a);color:#fff}
+@media (max-width:520px){.bctests{grid-template-columns:1fr}}

@@ -348,7 +348,7 @@ const foodRow = (r) => ({ ...r, grams: num(r.grams), kcal: num(r.kcal), protein:
 const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'];
 function demoFood() {
   const s = demo();
-  if (!s.food || s.food.v !== 4) {
+  if (!s.food || s.food.v !== 5) {
     const t2 = s.portal.tracks.find((t) => t.id === 't2'); if (t2) t2.nutrition = true;
     const today = new Date(), d = (n) => iso(addDays(today, n));
     const clients = ['me', 'u0', 'u1', 'u2'];
@@ -387,7 +387,16 @@ function demoFood() {
       const wobble = [1.08, 0.9, 1.22, 0.78, 1.02, 1.35, 0.66, 1.1, 0.4][8 - back];
       activity.push({ user_id: u, day: d(-back), steps: Math.round(stepBase[u] * wobble), active_kcal: Math.round(stepBase[u] * wobble * 0.05), workouts: back % 2 && back ? 1 : 0, workout_min: back % 2 && back ? 50 : 0, source: 'apple_health', updated_at: new Date().toISOString() });
     }
-    s.food = { v: 4, targets, log, plans, activity, config: { kcal_green: 10, kcal_amber: 20, protein_green: 90, protein_amber: 75, days_green: 6, days_amber: 4, sessions_green: 100, sessions_amber: 75, steps_green: 100, steps_amber: 75 } };
+    // Weigh-ins from the start of the block, and the start caliper tests.
+    const weighins = [], startKg = { me: 92.4, u0: 84.0, u1: 71.6, u2: 78.2 };
+    for (const u of clients) for (const [i, back] of [8, 5, 1].entries()) weighins.push({ id: uid(), user_id: u, day: d(-back), weight_kg: Math.round((startKg[u] - i * (u === 'u1' ? 0.1 : 0.6)) * 10) / 10 });
+    const block = iso(addDays(monday(), -7));
+    const skinfolds = [
+      { id: uid(), user_id: 'me', stage: 'start', block_start: block, tested_on: block, protocol: 'jp7', sex: 'male', age: 34, weight_kg: 92.4, sites: { chest: 14, midaxillary: 18, triceps: 13, subscapular: 19, abdomen: 28, suprailiac: 21, thigh: 16 }, body_fat: 19.1, note: null },
+      { id: uid(), user_id: 'u0', stage: 'start', block_start: block, tested_on: block, protocol: 'jp3', sex: 'male', age: 29, weight_kg: 84.0, sites: { chest: 10, abdomen: 20, thigh: 13 }, body_fat: 12.9, note: null },
+      { id: uid(), user_id: 'u1', stage: 'start', block_start: block, tested_on: block, protocol: 'dw4', sex: 'female', age: 41, weight_kg: 71.6, sites: { biceps: 9, triceps: 19, subscapular: 16, suprailiac: 17 }, body_fat: 33.4, note: null },
+    ];
+    s.food = { v: 5, targets, log, plans, activity, weighins, skinfolds, config: { kcal_green: 10, kcal_amber: 20, protein_green: 90, protein_amber: 75, days_green: 6, days_amber: 4, sessions_green: 100, sessions_amber: 75, steps_green: 100, steps_amber: 75 } };
     demoWrite(s);
   }
   return s;
@@ -433,6 +442,46 @@ export async function deleteFood(id) {
   if (DEMO) { const s = demoFood(); s.food.log = s.food.log.filter((x) => x.id !== id); return dsave(s); }
   const c = await client(); must(await c.from('fp_food_log').delete().eq('id', id));
 }
+/** Several foods at once (a saved meal, or a meal copied from yesterday). */
+export async function addFoods(rows) {
+  if (!rows.length) return;
+  if (DEMO) { const s = demoFood(), at = new Date().toISOString(); for (const row of rows) s.food.log.push({ id: uid(), user_id: 'me', created_at: at, brand: null, barcode: null, grams: null, per100: null, plan_id: null, ...row }); return dsave(s); }
+  const c = await client(); must(await c.from('fp_food_log').insert(rows.map((row) => ({ ...row, user_id: ME.user_id }))));
+}
+
+// ---------- Favourite foods and saved meals (supabase/008_saved_foods.sql) ----------
+// One row each; `items` holds the foods as they go into the food log.
+const FOOD_KEYS = ['name', 'brand', 'barcode', 'grams', 'kcal', 'protein', 'carbs', 'fat', 'per100'];
+/** A logged food reduced to what is needed to log it again. */
+export const foodItem = (f) => Object.fromEntries(FOOD_KEYS.map((k) => [k, f[k] ?? null]).map(([k, v]) => [k, ['kcal', 'protein', 'carbs', 'fat'].includes(k) ? +v || 0 : v]));
+export const sameFood = (a, b) => (a.barcode || '') === (b.barcode || '') && a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
+export async function savedFoods() {
+  if (DEMO) return (demoFood().food.saved || []).slice().sort((a, b) => (b.last_used || b.created_at).localeCompare(a.last_used || a.created_at));
+  const c = await client();
+  return must(await c.from('fp_saved_foods').select('*').eq('user_id', ME.user_id).order('last_used', { ascending: false, nullsFirst: false }).order('created_at', { ascending: false }));
+}
+export async function saveFavourite(f) {
+  const row = { kind: 'food', name: f.name.slice(0, 120), meal: null, items: [foodItem(f)] };
+  if (DEMO) { const s = demoFood(); (s.food.saved ||= []).push({ id: uid(), created_at: new Date().toISOString(), last_used: null, ...row }); return dsave(s); }
+  const c = await client(); must(await c.from('fp_saved_foods').insert({ ...row, user_id: ME.user_id }));
+}
+export async function saveMeal(name, meal, foods) {
+  const row = { kind: 'meal', name: name.slice(0, 120), meal, items: foods.slice(0, 30).map(foodItem) };
+  if (DEMO) { const s = demoFood(); (s.food.saved ||= []).push({ id: uid(), created_at: new Date().toISOString(), last_used: null, ...row }); return dsave(s); }
+  const c = await client(); must(await c.from('fp_saved_foods').insert({ ...row, user_id: ME.user_id }));
+}
+export async function deleteSaved(id) {
+  if (DEMO) { const s = demoFood(); s.food.saved = (s.food.saved || []).filter((x) => x.id !== id); return dsave(s); }
+  const c = await client(); must(await c.from('fp_saved_foods').delete().eq('id', id));
+}
+/** Logs a favourite or saved meal into a day and meal, and moves it to the top of the list. */
+export async function useSaved(saved, day, meal) {
+  await addFoods(saved.items.map((f) => ({ ...foodItem(f), day, meal })));
+  const at = new Date().toISOString();
+  if (DEMO) { const s = demoFood(), x = (s.food.saved || []).find((y) => y.id === saved.id); if (x) x.last_used = at; return dsave(s); }
+  const c = await client(); await c.from('fp_saved_foods').update({ last_used: at }).eq('id', saved.id);
+}
+
 /** The member's own recent foods, newest first, one of each, for quick re-logging. */
 export async function recentFoods(limit = 25) {
   const from = iso(addDays(new Date(), -60)), rows = await foodLog(ME.user_id, from, iso(addDays(new Date(), 1)));
@@ -490,11 +539,18 @@ export async function burnSummary(from, to) {
         kcal_week: t?.kcal_week ?? null, kcal_target: t?.kcal ?? null, protein_target: t?.protein ?? null, carbs_target: t?.carbs ?? null, fat_target: t?.fat ?? null,
         week_kcal: dd.reduce((a, b) => a + b.kcal, 0), days_logged: dd.length, avg_kcal: avg('kcal'), avg_protein: avg('protein'), avg_carbs: avg('carbs'), avg_fat: avg('fat'),
         sessions_set: ws.length, sessions_done: x.user_id === 'u1' ? 0 : done || (x.user_id === 'me' ? 0 : Math.min(ws.length, 2)), last_logged: last,
-        ...demoSteps(f.activity || [], x.user_id, from, to, t) };
+        ...demoSteps(f.activity || [], x.user_id, from, to, t), ...demoBody(f, x.user_id, to) };
     });
   }
   const c = await client();
   return must(await c.rpc('fp_burn_summary', { p_from: from, p_to: to })).map((r) => ({ ...r, week_kcal: num(r.week_kcal), avg_kcal: num(r.avg_kcal), avg_protein: num(r.avg_protein), avg_carbs: num(r.avg_carbs), avg_fat: num(r.avg_fat), avg_steps: num(r.avg_steps), avg_active_kcal: num(r.avg_active_kcal) }));
+}
+// Weight and body fat for the demo dashboard, as fp_burn_summary works them out.
+function demoBody(f, user, to) {
+  const block = iso(addDays(monday(), -7)), w = (f.weighins || []).filter((x) => x.user_id === user && x.day <= to).sort((a, b) => a.day.localeCompare(b.day));
+  const fromBlock = w.filter((x) => x.day >= block), sf = (f.skinfolds || []).filter((x) => x.user_id === user);
+  return { block_start: block, block_weeks: 6, weight_start: fromBlock[0]?.weight_kg ?? null, weight_now: w.at(-1)?.weight_kg ?? null,
+    bf_start: sf.find((x) => x.stage === 'start')?.body_fat ?? null, bf_end: sf.find((x) => x.stage === 'end')?.body_fat ?? null };
 }
 // Steps for the demo dashboard: finished days only (today isn't over), as the database does.
 function demoSteps(activity, user, from, to, t) {
@@ -529,6 +585,47 @@ export async function saveActivity(days) {
 export async function deleteMyActivity() {
   if (DEMO) { const s = demoFood(); s.food.activity = (s.food.activity || []).filter((a) => a.user_id !== 'me'); return dsave(s); }
   const c = await client(); must(await c.from('fp_activity').delete().eq('user_id', ME.user_id));
+}
+
+// ---------- Weigh-ins and caliper tests (supabase/009_body_comp.sql) ----------
+// Weigh-ins: the member or a coach, one a day. Caliper tests: coaches only, start and end of a block;
+// the database works out body fat % (js/bodyfat.js does the same sum for the preview and demo).
+const wRow = (r) => ({ ...r, weight_kg: num(r.weight_kg) });
+const sfRow = (r) => ({ ...r, weight_kg: num(r.weight_kg), body_fat: num(r.body_fat) });
+const dUser = (userId) => (userId === ME.user_id ? 'me' : userId);
+export async function weighins(userId, from, to) {
+  if (DEMO) return (demoFood().food.weighins || []).filter((w) => w.user_id === dUser(userId) && w.day >= from && w.day <= to).sort((a, b) => a.day.localeCompare(b.day));
+  const c = await client();
+  return must(await c.from('fp_weighins').select('*').eq('user_id', userId).gte('day', from).lte('day', to).order('day')).map(wRow);
+}
+export async function saveWeighin(userId, day, weightKg) {
+  if (DEMO) { const s = demoFood(), a = (s.food.weighins ||= []), u = dUser(userId), ex = a.find((w) => w.user_id === u && w.day === day); if (ex) ex.weight_kg = weightKg; else a.push({ id: uid(), user_id: u, day, weight_kg: weightKg }); return dsave(s); }
+  const c = await client(); must(await c.from('fp_weighins').upsert({ user_id: userId, day, weight_kg: weightKg }, { onConflict: 'user_id,day' }));
+}
+export async function deleteWeighin(id) {
+  if (DEMO) { const s = demoFood(); s.food.weighins = (s.food.weighins || []).filter((w) => w.id !== id); return dsave(s); }
+  const c = await client(); must(await c.from('fp_weighins').delete().eq('id', id));
+}
+export async function skinfolds(userId) {
+  if (DEMO) return (demoFood().food.skinfolds || []).filter((x) => x.user_id === dUser(userId)).sort((a, b) => b.block_start.localeCompare(a.block_start));
+  const c = await client();
+  return must(await c.from('fp_skinfolds').select('*').eq('user_id', userId).order('block_start', { ascending: false })).map(sfRow);
+}
+/** Adds or replaces the start or end test of a block; returns it with body_fat worked out. */
+export async function saveSkinfold(row) {
+  if (DEMO) {
+    const { bodyFat } = await import('./bodyfat.js');
+    const s = demoFood(), a = (s.food.skinfolds ||= []), u = dUser(row.user_id), bf = bodyFat(row.protocol, row.sex, row.age, row.sites);
+    if (bf == null) throw new Error('Fill in every skinfold for this method, in mm.');
+    const ex = a.find((x) => x.user_id === u && x.block_start === row.block_start && x.stage === row.stage), out = { ...row, user_id: u, body_fat: bf };
+    if (ex) Object.assign(ex, out); else a.push({ id: uid(), ...out }); dsave(s); return out;
+  }
+  const c = await client();
+  return sfRow(must(await c.from('fp_skinfolds').upsert(row, { onConflict: 'user_id,block_start,stage' }).select().single()));
+}
+export async function deleteSkinfold(id) {
+  if (DEMO) { const s = demoFood(); s.food.skinfolds = (s.food.skinfolds || []).filter((x) => x.id !== id); return dsave(s); }
+  const c = await client(); must(await c.from('fp_skinfolds').delete().eq('id', id));
 }
 
 export async function burnConfig() {

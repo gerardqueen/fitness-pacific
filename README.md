@@ -115,6 +115,20 @@ active) and to staff. See `supabase/005_burn_nutrition.sql`.
 - Food lookups go straight from the browser or app to Open Food Facts (`js/food.js`); the app's scanner
   is `@capacitor/barcode-scanner`, bundled by `mobile/scripts/native.js`.
 
+## The Burn: favourites, saved meals and weigh-ins
+
+- **Logging food in few taps** (`supabase/008_saved_foods.sql`): the add sheet opens on **Saved**
+  (favourite foods and saved meals, one tap adds them) or **Recent** (one tap adds the same amount as last
+  time). ☆ next to any logged food makes it a favourite; **Save as a meal** under a meal keeps the lot
+  ("My breakfast"), which then shows as a one-tap button under that meal. An empty meal offers **Same as
+  yesterday** when the day before had one.
+- **Weigh-ins and caliper tests** (`supabase/009_body_comp.sql`): members log their weight on the
+  Nutrition tab (one a day, kg, with stone shown); coaches can add weigh-ins too. Coaches and admins only
+  add the **caliper test at the start and end** of each Burn block, choosing the method each time:
+  Jackson-Pollock 3 sites, Jackson-Pollock 7 sites or Durnin-Womersley 4 sites. Only that method's sites
+  are asked for. The database works out body fat % (body density from the method's equation, then Siri),
+  and with the weight, fat and lean kg. The dashboard card shows weight change and body fat start → end.
+
 ## The Burn: Apple Health
 
 In the iPhone app, Burn members can connect **Apple Health** on their Nutrition tab (read only: steps,
