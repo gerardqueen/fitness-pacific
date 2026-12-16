@@ -234,3 +234,34 @@ Demo: `app.html?demo=member&app&teamup` shows the app with TeamUp simulated.
 - In the app a coach sees the member view plus the Register only. Programming, people, programmes and website content stay on the website login.
 - Everyone can add a profile photo on the Account tab. It is shrunk to 512px and stored in `fp-photos/avatars/<user id>/`; a new photo replaces the old one.
 - Database: run `supabase/004_register_avatars.sql` (done on fitness-pacific).
+
+
+## Going live (website only, no app store)
+
+The plan is to launch on the website: members add the members page to their Home Screen. The iPhone app
+stays in TestFlight for later (Apple Health, the evening reminder).
+
+1. **Buy the domain:** `fitnesspacific.co.uk` (free as of 16 Dec 2026), and `fitnesspacific.uk` alongside it
+   if wanted. `fitnesspacific.com` belongs to someone else.
+2. **Email (Resend):** `fitnesspacific.co.uk` is already added in Resend (Ireland region) and waiting
+   for its DNS records: Resend → Domains → fitnesspacific.co.uk lists them (a DKIM TXT record, two CNAMEs
+   for sending, and a DMARC TXT record). Add them at the registrar, then press "I've added the records".
+3. **Point the site at the domain:** at the registrar, add `www` CNAME → `gerardqueen.github.io` and A
+   records for the bare domain → 185.199.108.153, 185.199.109.153, 185.199.110.153, 185.199.111.153.
+   Then GitHub → repo Settings → Pages → Custom domain `www.fitnesspacific.co.uk` → Enforce HTTPS.
+   Change `WEB_APP_URL` in `js/config.js` to the new address.
+4. **Supabase auth emails:** Authentication → Emails → SMTP settings → enable custom SMTP:
+   host `smtp.resend.com`, port `465`, username `resend`, password = a Resend API key with sending
+   access for fitnesspacific.co.uk, sender `noreply@fitnesspacific.co.uk`, name `Fitness Pacific`.
+   Paste the templates from `supabase/email-templates/` into Authentication → Emails → Templates
+   (confirm sign-up, invite, magic link, change email, reset password). Under URL Configuration, set the
+   Site URL to the new address and add its `app.html` and `admin.html` to the redirect URLs.
+   Until custom SMTP is on, Supabase only emails the project's team, so members get no confirmation
+   email. Stopgap if the domain isn't verified in time: switch off "Confirm email" (new members still
+   wait for a coach to approve them on the People tab), and switch it back on once Resend is verified.
+5. **Website enquiry alerts:** Supabase → Edge Functions → secrets: `RESEND_API_KEY` (same kind of key)
+   and `FP_ALERT_FROM` = `Fitness Pacific website <enquiries@fitnesspacific.co.uk>`.
+6. **Clear the demo content:** run the two cleanup lines at the bottom of `supabase/demo_seed.sql`, then
+   delete the `burn.demo@example.com` user in Authentication → Users.
+7. **Show members how to add it to their Home Screen:** iPhone: Safari → Share → Add to Home Screen.
+   Android: Chrome → ⋮ → Add to Home screen / Install app. (Members also get a one-off tip on their phone.)
