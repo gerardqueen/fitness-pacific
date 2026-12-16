@@ -198,13 +198,23 @@ export async function saveWorkout(w) {
     s.portal.notes[wid] = notes || ''; return dsave(s);
   }
   const c = await client(); let wid = id;
-  if (id) must(await c.from('fp_workouts').update(rest).eq('id', id));
-  else wid = must(await c.from('fp_workouts').insert({ ...rest, created_by: ME.user_id }).select('id'))[0].id;
+  if (id) must(await withoutNewColumns(rest, ['team'], (r) => c.from('fp_workouts').update(r).eq('id', id)));
+  else wid = must(await withoutNewColumns({ ...rest, created_by: ME.user_id }, ['team'], (r) => c.from('fp_workouts').insert(r).select('id')))[0].id;
   must(await c.from('fp_workout_notes').upsert({ workout_id: wid, notes: notes || '' }));
 }
 export async function deleteWorkout(id) {
   if (DEMO) { const s = demo(); s.portal.workouts = s.portal.workouts.filter((x) => x.id !== id); s.portal.scores = s.portal.scores.filter((x) => x.workout_id !== id); return dsave(s); }
   const c = await client(); must(await c.from('fp_workouts').delete().eq('id', id));
+}
+
+// If the database hasn't had a newer update yet (supabase/011_team_scores.sql adds fp_scores.partners and
+// fp_workouts.team), save without those columns rather than failing. Remove once 011 is everywhere.
+async function withoutNewColumns(row, cols, send) {
+  const r = await send(row);
+  if (r.error && cols.some((k) => new RegExp(`'?${k}'?`).test(r.error.message || '')) && /column|schema cache/i.test(r.error.message || '')) {
+    const slim = { ...row }; for (const k of cols) delete slim[k]; return send(slim);
+  }
+  return r;
 }
 
 // ---------- Scores and the leaderboard ----------
@@ -226,8 +236,8 @@ export async function saveScore({ workout_id, value, rx, note, partners, isPubli
     if (mine) Object.assign(mine, { value, rx, note, partners, public: isPublic }); else a.push({ id: uid(), workout_id, user: 'me', value, rx, note, partners, public: isPublic, fives: 0, fived: false });
     return dsave(s);
   }
-  const c = await client();
-  must(await c.from('fp_scores').upsert({ workout_id, user_id: ME.user_id, value, rx, note, partners, public: isPublic }, { onConflict: 'workout_id,user_id' }));
+  const c = await client(), row = { workout_id, user_id: ME.user_id, value, rx, note, partners, public: isPublic };
+  must(await withoutNewColumns(row, ['partners'], (r) => c.from('fp_scores').upsert(r, { onConflict: 'workout_id,user_id' })));
 }
 export async function deleteScore(scoreId) {
   if (DEMO) { const s = demo(); s.portal.scores = s.portal.scores.filter((x) => x.id !== scoreId); return dsave(s); }
