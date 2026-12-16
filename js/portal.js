@@ -1,7 +1,7 @@
 // Data for the member and coach portal (app.html): who you are, programmes, workouts, scores,
 // the leaderboard, personal bests, bookings and (for admins) people. Demo mode keeps it all in
 // this browser so every screen can be tried without an account.
-import { DEMO, client, must, uid, demoRead, demoWrite, compress } from './data.js';
+import { DEMO, client, must, uid, demoRead, demoWrite, compress, staySignedIn } from './data.js';
 
 export { DEMO };
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -13,14 +13,14 @@ export { iso };
 const DEMO_ROLE = () => { const r = new URLSearchParams(location.search).get('demo'); return ['member', 'coach', 'admin'].includes(r) ? r : 'admin'; };
 function demo() {
   const s = demoRead();
-  if (!s.portal || s.portal.v !== 2) {
+  if (!s.portal || s.portal.v !== 3) {
     const m = monday(), d = (n) => iso(addDays(m, n));
     const tracks = [
       { id: 't1', name: 'Classes', audience: 'members', reveal: 'next_day', starts_on: null, weeks: null, sort: 1 },
       { id: 't2', name: 'The Burn', audience: 'selected', reveal: 'published', starts_on: d(-7), weeks: 6, sort: 2 },
       { id: 't3', name: 'Coaches only', audience: 'coaches', reveal: 'published', starts_on: null, weeks: null, sort: 3 },
     ];
-    const w = (id, track_id, day, title, body, tracked, score_type, published = true) => ({ id, track_id, day, title, body, tracked, score_type, published });
+    const w = (id, track_id, day, title, body, tracked, score_type, published = true) => ({ id, track_id, day, title, body, tracked, score_type, published, team: ['c1', 'c5'].includes(id) });
     const workouts = [
       w('c0', 't1', d(0), 'Monday grind', 'A. Back squat 5 x 5 @ {75% Back Squat}\nB. For time, 3 rounds: 500m row, 15 kettlebell swings, 12 burpees', true, 'time'),
       w('c1', 't1', d(1), 'Partner pain', 'In pairs, AMRAP 20: 20 cal row, 20 wall balls, 20 box jumps. One works, one rests. Score is total rounds and reps.', true, 'rounds_reps'),
@@ -39,8 +39,11 @@ function demo() {
     const base = { c0: 760, c1: 7012, c2: 180, c3: 1150, c4: 820, c5: 210, b0: 160, b1: 6010, b4: 640 };
     for (const x of workouts.filter((x) => x.tracked && x.published && base[x.id] && x.day <= iso(new Date())))
       others.forEach((name, i) => { if (x.track_id === 't2' && i > 2) return; scores.push({ id: `s-${x.id}-${i}`, workout_id: x.id, user: 'u' + i, name, value: x.score_type === 'time' ? base[x.id] + i * 37 : x.score_type === 'rounds_reps' ? base[x.id] - i * 1003 : base[x.id] - i * 9, rx: i % 3 !== 2, public: i !== 4, fives: (i * 5) % 7, fived: false }); });
+    // Team workouts: who they worked with, and a comment here and there.
+    const pairs = { c1: ['Eilidh S.', 'Callum B.', 'Isla K.', 'Ross M.', 'Morven R.', 'Hamish P.'], c5: ['Eilidh and Ross', 'Callum and Isla', 'Callum and Isla', 'Eilidh and Ross', 'Morven and Jamie', 'Hamish and Morven'] };
+    for (const x of scores) { const i = +x.user.slice(1); if (pairs[x.workout_id]) x.partners = pairs[x.workout_id][i]; if (x.workout_id === 'c1' && i === 0) x.note = 'Callum carried the wall balls'; }
     s.portal = {
-      v: 2, me: { name: 'Jamie R.', board_default: true }, tracks, workouts,
+      v: 3, me: { name: 'Jamie R.', board_default: true }, tracks, workouts,
       notes: { c1: 'Push the pace on the row. Scale box jumps to step-ups for anyone with sore knees.' },
       scores,
       defs: [['Back Squat', 'lift'], ['Front Squat', 'lift'], ['Deadlift', 'lift'], ['Bench Press', 'lift'], ['Strict Press', 'lift'], ['Power Clean', 'lift'],
@@ -69,7 +72,7 @@ let ME = null;
 export async function me(name) {
   if (DEMO) { const p = demo().portal.me, role = DEMO_ROLE(); return (ME = { user_id: 'me', email: 'demo', name: p.name, role, status: 'active', board_default: p.board_default, is_admin: role === 'admin', avatar_url: p.avatar_url || null, demo: true }); }
   const c = await client();
-  const { data: { session } } = await c.auth.getSession();
+  const session = await staySignedIn(c, (await c.auth.getSession()).data.session);
   if (!session) return (ME = null);
   const rows = must(await c.rpc('fp_me', { p_name: name || null }));
   return (ME = rows[0] ? { ...rows[0] } : null);
@@ -178,7 +181,7 @@ export async function boardToday() {
     const p = demo().portal, ts = p.tracks.filter((t) => demoOnTrack(p, t)), tk = (id) => ts.find((t) => t.id === id);
     const n = {};
     return p.workouts.filter((w) => w.day === today && w.published && tk(w.track_id) && !revealed(tk(w.track_id), w.day))
-      .map((w) => ({ id: w.id, track_id: w.track_id, day: w.day, tracked: w.tracked, score_type: w.score_type, part: (n[w.track_id] = (n[w.track_id] || 0) + 1) }));
+      .map((w) => ({ id: w.id, track_id: w.track_id, day: w.day, tracked: w.tracked, score_type: w.score_type, team: !!w.team, part: (n[w.track_id] = (n[w.track_id] || 0) + 1) }));
   }
   const c = await client(); return must(await c.rpc('fp_board_today'));
 }
@@ -214,16 +217,17 @@ export async function leaderboard(workoutId) {
 }
 function lbDemo(p, workoutId, open) {
   return p.scores.filter((s) => s.workout_id === workoutId && (s.public || s.user === 'me') && (open || s.user === 'me'))
-    .map((s) => ({ score_id: s.id, name: s.user === 'me' ? p.me.name : s.name, value: s.value, rx: s.rx, note: s.note || null, is_public: s.public, is_me: s.user === 'me', fives: s.fives + (s.fived ? 1 : 0), i_fived: !!s.fived }));
+    .map((s) => ({ score_id: s.id, name: s.user === 'me' ? p.me.name : s.name, value: s.value, rx: s.rx, note: s.note || null, partners: s.partners || null, is_public: s.public, is_me: s.user === 'me', fives: s.fives + (s.fived ? 1 : 0), i_fived: !!s.fived }));
 }
-export async function saveScore({ workout_id, value, rx, note, isPublic }) {
+export async function saveScore({ workout_id, value, rx, note, partners, isPublic }) {
+  note = note || null; partners = partners || null;
   if (DEMO) {
     const s = demo(), a = s.portal.scores, mine = a.find((x) => x.workout_id === workout_id && x.user === 'me');
-    if (mine) Object.assign(mine, { value, rx, note, public: isPublic }); else a.push({ id: uid(), workout_id, user: 'me', value, rx, note, public: isPublic, fives: 0, fived: false });
+    if (mine) Object.assign(mine, { value, rx, note, partners, public: isPublic }); else a.push({ id: uid(), workout_id, user: 'me', value, rx, note, partners, public: isPublic, fives: 0, fived: false });
     return dsave(s);
   }
   const c = await client();
-  must(await c.from('fp_scores').upsert({ workout_id, user_id: ME.user_id, value, rx, note: note || null, public: isPublic }, { onConflict: 'workout_id,user_id' }));
+  must(await c.from('fp_scores').upsert({ workout_id, user_id: ME.user_id, value, rx, note, partners, public: isPublic }, { onConflict: 'workout_id,user_id' }));
 }
 export async function deleteScore(scoreId) {
   if (DEMO) { const s = demo(); s.portal.scores = s.portal.scores.filter((x) => x.id !== scoreId); return dsave(s); }

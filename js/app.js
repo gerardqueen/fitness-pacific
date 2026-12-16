@@ -4,7 +4,7 @@
 import * as auth from './data.js';
 import * as db from './portal.js';
 import { DAYS } from './defaults.js';
-import { APP } from './config.js';
+import { APP, NATIVE, STANDALONE } from './config.js';
 import * as burn from './burn.js';
 import * as health from './health.js';
 
@@ -97,7 +97,7 @@ const signOut = async () => { await auth.signOut(); location.href = location.pat
 async function boot() {
   if (arrivedFromReset || inRecovery) return showReset();
   try { ME = await db.me($('#l-name').value.trim()); } catch (e) { return showLogin(nice(e.message)); }
-  if (!ME) return showLogin(linkError ? 'That link has expired or was already used. Request a new one below.' : '');
+  if (!ME) return showLogin(linkError ? 'That link has expired or was already used. Request a new one below.' : auth.idleSignedOut ? "You haven't been on for 30 days, so you've been signed out to keep your account safe. Sign in again below." : '');
   $('#signout').hidden = !!ME.demo; $('#signout').onclick = signOut;
   if (ME.status !== 'active') return showWait();
   show('#app-view');
@@ -119,7 +119,31 @@ async function boot() {
       db.teamup('sync').then(() => db.me()).then((m) => { if (m) ME = m; }).catch(() => {});
   });
   drawTabs(); openTab(TAB);
+  installHint();
   if (CONFIRMED) flash('Email confirmed. If you signed up in the Fitness Pacific app, go back to the app and sign in.');
+}
+// On a phone browser (not the app, not already on the Home Screen), a one-off tip to add the site to the
+// Home Screen: it then opens full screen like an app and, on iPhone, Safari doesn't clear its sign-in.
+let installEvt = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; installHint(); });
+function installHint() {
+  const el = $('#install-hint');
+  if (!el || NATIVE || STANDALONE || !ME || ME.demo) return;
+  try { if (localStorage.getItem('fp-install-hint') === 'no') return; } catch { /* private mode */ }
+  const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), android = /Android/.test(ua);
+  if (!ios && !android) return;
+  const how = installEvt ? '' : ios
+    ? (/CriOS|FxiOS|EdgiOS/.test(ua) ? 'Tap the Share button, then <b>Add to Home Screen</b>.' : 'Tap the Share button <span aria-hidden="true">(the square with an arrow)</span> at the bottom, then <b>Add to Home Screen</b>.')
+    : 'Tap the ⋮ menu, then <b>Add to Home screen</b> or <b>Install app</b>.';
+  el.innerHTML = `<span><b>Add Fitness Pacific to your Home Screen.</b> It opens like an app and keeps you signed in. ${how}</span>
+    <span class="formrow">${installEvt ? '<button class="btn sm" type="button" data-inst="go">Add it</button>' : ''}<button class="ib" type="button" data-inst="no">Not now</button></span>`;
+  el.hidden = false;
+  el.onclick = async (e) => {
+    const b = e.target.closest('[data-inst]'); if (!b) return;
+    if (b.dataset.inst === 'go' && installEvt) { installEvt.prompt(); await installEvt.userChoice.catch(() => {}); installEvt = null; }
+    try { localStorage.setItem('fp-install-hint', 'no'); } catch { /* private mode */ }
+    el.hidden = true;
+  };
 }
 function showLogin(msg) { show('#login-view'); if (msg) { $('#l-error').textContent = msg; $('#l-error').hidden = false; } }
 let AUTO_SYNCED = false;
@@ -231,6 +255,7 @@ async function openTab(k) {
   if (!APP && ME.role === 'admin' && k !== 'people') db.people().then((p) => { PENDING = p.filter((x) => x.status === 'pending').length; drawTabs(); }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && ME && !ME.demo) auth.touchSeen(); // coming back counts as a visit
   if (document.visibilityState === 'visible' && NUTRITION && health.isOn()) health.sync().then((n) => { if (n && TAB === 'food') openTab('food'); }).catch(() => {});
 });
 burn.init({ flash: (m) => flash(m), nice: (m) => nice(m), armed: (b) => armed(b), gen: () => GEN, me: () => ME, tracks: () => TRACKS });
@@ -382,12 +407,13 @@ function boardCard(w, board, count) {
     <h3 class="wtitle">Today's workout${count > 1 ? ` · part ${w.part}` : ''}</h3>
     <p class="wbody">It's on the board in the gym. ${w.tracked ? 'Log your score after class.' : 'Nothing to log for this one.'} The workout${w.tracked ? ' and the leaderboard' : ''} go live here tomorrow.</p>
     ${w.tracked ? `<div class="scorebox">
-      ${mine ? `<div class="formrow" style="justify-content:space-between"><div><span class="lab">Your score</span><div class="myscore">${sc.show(mine.value)} <small>${mine.rx ? 'Rx' : 'Scaled'} · ${mine.is_public ? 'goes on the leaderboard tomorrow' : 'private, only you can see it'}</small></div></div>
+      ${mine ? `<div class="formrow" style="justify-content:space-between"><div><span class="lab">Your score</span><div class="myscore">${sc.show(mine.value)} <small>${mine.rx ? 'Rx' : 'Scaled'} · ${mine.is_public ? 'goes on the leaderboard tomorrow' : 'private, only you can see it'}</small></div>${scoreMeta(mine) ? `<small class="lbmeta">${scoreMeta(mine)}</small>` : ''}</div>
           <span class="formrow"><button class="ib" data-rescore>Change</button><button class="ib" data-unscore>Remove</button></span></div>` : ''}
       <form class="scoreform" ${mine ? 'hidden' : ''} novalidate>
         <span class="lab" style="width:100%">${mine ? "Change your score" : "Log your score"}</span>
         ${scoreInputs(w.score_type, mine?.value)}
         <label class="field"><span class="lab">Level</span><select data-sc="rx"><option value="1" ${!mine || mine.rx ? 'selected' : ''}>Rx</option><option value="0" ${mine && !mine.rx ? 'selected' : ''}>Scaled</option></select></label>
+        ${scoreExtras(w, mine)}
         <label class="check" style="width:100%"><input type="checkbox" data-sc="pub" ${(mine ? mine.is_public : ME.board_default) ? 'checked' : ''}> Put this score on the leaderboard when it goes live</label>
         <button class="btn sm" type="submit">Save score</button><p class="error" hidden role="alert" style="width:100%"></p>
       </form></div>` : ''}
@@ -403,6 +429,13 @@ function rank(rows, type) {
   const dir = SCORE[type].lowerWins ? 1 : -1;
   return rows.slice().sort((a, b) => (b.rx - a.rx) || dir * (a.value - b.value));
 }
+// Who they worked with (team workouts only) and a short comment, both optional, shown on the leaderboard.
+function scoreExtras(w, mine) {
+  return `${w.team ? `<label class="field" style="flex:1 1 220px"><span class="lab">Worked with <span class="opt">optional</span></span><input data-sc="with" maxlength="120" placeholder="e.g. Jenny and Mark" value="${esc(mine?.partners || '')}"></label>` : ''}
+    <label class="field" style="flex:1 1 220px"><span class="lab">Comment <span class="opt">optional</span></span><input data-sc="note" maxlength="200" placeholder="${w.team ? 'e.g. split the rowing 50/50' : 'e.g. first time Rx!'}" value="${esc(mine?.note || '')}"></label>`;
+}
+// The line under a name on the leaderboard and under your own score.
+const scoreMeta = (r) => [r.partners ? `with ${esc(r.partners)}` : '', r.note ? `“${esc(r.note)}”` : ''].filter(Boolean).join(' · ');
 function workoutCard(w, board, opt = {}) {
   const staffView = isStaff() && !opt.asMember, pbs = opt.pbs || PBS;
   const mine = board.find((r) => r.is_me), sc = SCORE[w.score_type], pub = rank(board.filter((r) => r.is_public), w.score_type);
@@ -413,17 +446,18 @@ function workoutCard(w, board, opt = {}) {
     <p class="wbody">${resolve(w.body, pbs)}</p>
     ${staffView && w.notes ? `<p class="coachnote"><b>Coach notes.</b> ${esc(w.notes).replace(/\n/g, '<br>')}</p>` : ''}
     ${w.tracked ? `<div class="scorebox" ${opt.inert ? 'inert' : ''}>
-      ${mine ? `<div class="formrow" style="justify-content:space-between"><div><span class="lab">Your score</span><div class="myscore">${sc.show(mine.value)} <small>${mine.rx ? 'Rx' : 'Scaled'} · ${mine.is_public ? 'on the leaderboard' : 'private, only you can see it'}</small></div></div>
+      ${mine ? `<div class="formrow" style="justify-content:space-between"><div><span class="lab">Your score</span><div class="myscore">${sc.show(mine.value)} <small>${mine.rx ? 'Rx' : 'Scaled'} · ${mine.is_public ? 'on the leaderboard' : 'private, only you can see it'}</small></div>${scoreMeta(mine) ? `<small class="lbmeta">${scoreMeta(mine)}</small>` : ''}</div>
           <span class="formrow"><button class="ib" data-rescore>Change</button><button class="ib" data-unscore>Remove</button></span></div>` : ''}
       <form class="scoreform" ${mine ? 'hidden' : ''} novalidate>
         <span class="lab" style="width:100%">${mine ? 'Change your score' : 'Log your score'}</span>
         ${scoreInputs(w.score_type, mine?.value)}
         <label class="field"><span class="lab">Level</span><select data-sc="rx"><option value="1" ${!mine || mine.rx ? 'selected' : ''}>Rx</option><option value="0" ${mine && !mine.rx ? 'selected' : ''}>Scaled</option></select></label>
+        ${scoreExtras(w, mine)}
         <label class="check" style="width:100%"><input type="checkbox" data-sc="pub" ${(mine ? mine.is_public : ME.board_default) ? 'checked' : ''}> Show this score on the leaderboard</label>
         <button class="btn sm" type="submit">Save score</button><p class="error" hidden role="alert" style="width:100%"></p>
       </form>
       <div class="lb"><span class="lab">Leaderboard${pub.length ? ` · ${pub.length}` : ''}</span>
-        ${pub.length ? pub.map((r, i) => `<div class="lbrow ${r.is_me ? 'you' : ''}"><span class="rk">${i + 1}</span><span class="nm"><b>${esc(r.name)}${r.is_me ? ' (you)' : ''}</b><small>${r.rx ? 'Rx' : 'Scaled'}</small></span><span class="sc">${sc.show(r.value)}</span>
+        ${pub.length ? pub.map((r, i) => `<div class="lbrow ${r.is_me ? 'you' : ''}"><span class="rk">${i + 1}</span><span class="nm"><b>${esc(r.name)}${r.is_me ? ' (you)' : ''}</b><small>${r.rx ? 'Rx' : 'Scaled'}</small>${scoreMeta(r) ? `<span class="lbmeta">${scoreMeta(r)}</span>` : ''}</span><span class="sc">${sc.show(r.value)}</span>
           <button type="button" class="five" data-five="${esc(r.score_id)}" aria-pressed="${r.i_fived}" ${r.is_me ? 'disabled' : ''} aria-label="High five ${esc(r.name)}">🙌 ${r.fives}</button></div>`).join('')
           : '<p class="hint">No scores on the board yet. Only scores people choose to share appear here.</p>'}</div></div>` : ''}
   </article>`;
@@ -440,7 +474,7 @@ function wireWorkout(w, board, onBoard = false) {
     const err = $('.error', form), v = readScore(w.score_type, form); err.hidden = true;
     if (!Number.isFinite(v) || v < 0) { err.textContent = w.score_type === 'time' ? 'Enter your time as m:ss, for example 7:21.' : 'Enter your score as a number.'; err.hidden = false; return; }
     const pub = $('[data-sc=pub]', form).checked;
-    try { await db.saveScore({ workout_id: w.id, value: v, rx: $('[data-sc=rx]', form).value === '1', isPublic: pub }); flash(onBoard ? (pub ? 'Score saved. It goes on the leaderboard tomorrow, when the workout goes live.' : 'Score saved. Only you can see it.') : pub ? 'Score saved and added to the leaderboard.' : 'Score saved. Only you can see it.'); trainingTab(); }
+    try { await db.saveScore({ workout_id: w.id, value: v, rx: $('[data-sc=rx]', form).value === '1', note: $('[data-sc=note]', form)?.value.trim(), partners: $('[data-sc=with]', form)?.value.trim(), isPublic: pub }); flash(onBoard ? (pub ? 'Score saved. It goes on the leaderboard tomorrow, when the workout goes live.' : 'Score saved. Only you can see it.') : pub ? 'Score saved and added to the leaderboard.' : 'Score saved. Only you can see it.'); trainingTab(); }
     catch (ex) { err.textContent = nice(ex.message); err.hidden = false; }
   };
   $$('[data-five]', card).forEach((b) => (b.onclick = async () => { await db.toggleFive(b.dataset.five); trainingTab(); }));
@@ -450,7 +484,7 @@ function wireWorkout(w, board, onBoard = false) {
 async function programmingTab() {
   inWeek();
   const [ws, pcls] = await Promise.all([db.workouts(iso(WEEK), iso(addDays(WEEK, 6))), db.classes()]), editing = ws.find((w) => w.id === EDIT) || null;
-  const w = editing || { day: DAY, track_id: TRACKS[0]?.id, title: '', body: '', notes: '', tracked: false, score_type: 'time', published: true };
+  const w = editing || { day: DAY, track_id: TRACKS[0]?.id, title: '', body: '', notes: '', tracked: false, score_type: 'time', team: false, published: true };
   $('#pane').innerHTML = weekNav(ws) + `<div class="split three">
     <div class="rows">${ws.length ? [...new Set(ws.map((x) => x.day))].map((d) => `<h3>${dayLabel(parseDay(d), true)}</h3>` + ws.filter((x) => x.day === d).map((x) => `<div class="rw ${x.published ? '' : 'off'} ${editing?.id === x.id ? 'editing' : ''}" data-id="${esc(x.id)}">
         <div class="txt"><b>${esc(x.title)}</b><span>${esc(trackName(x.track_id))}${x.tracked ? ' · tracked' : ''}${x.published ? (secret(x) ? ' · secret until the next day' : '') : ' · draft'}</span></div>
@@ -471,6 +505,7 @@ async function programmingTab() {
       <div class="field"><label for="w-notes">Coach notes <span class="opt">only coaches see these</span></label><textarea id="w-notes" rows="3" maxlength="3000">${esc(w.notes || '')}</textarea></div>
       <label class="check"><input type="checkbox" id="w-tracked" ${w.tracked ? 'checked' : ''}> Tracked: members can record a score and choose whether it goes on the leaderboard</label>
       <div class="field" id="w-type-field"><label for="w-type">Scored by</label><select id="w-type">${Object.entries(SCORE).map(([k, v]) => `<option value="${k}" ${k === w.score_type ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
+      <label class="check" id="w-team-field"><input type="checkbox" id="w-team" ${w.team ? 'checked' : ''}> Team workout: members can say who they worked with (in pairs or teams, each person logs their own score)</label>
       <label class="check"><input type="checkbox" id="w-pub" ${w.published ? 'checked' : ''}> Published: members can see it</label>
       <p class="hint" id="w-when"></p>
       <div class="formrow"><button class="btn" type="submit" id="w-save">${editing ? 'Save changes' : 'Add session'}</button>${editing ? '<button class="btn ghost" type="button" id="w-cancel">Cancel</button>' : ''}</div>
@@ -484,7 +519,7 @@ async function programmingTab() {
   const form = $('#w-form'), body = $('#w-body');
   const prev = () => {
     const as = $('#w-pv-as').value, pbs = as === 'me' ? PBS : as === 'sample' ? SAMPLE_PBS : {}, day = $('#w-day').value;
-    const draft = { id: 'preview', track_id: $('#w-track').value, day, title: $('#w-title').value.trim() || 'Session title', body: body.value.trim() || 'Your session text appears here.', tracked: $('#w-tracked').checked, score_type: $('#w-type').value, published: true };
+    const draft = { id: 'preview', track_id: $('#w-track').value, day, title: $('#w-title').value.trim() || 'Session title', body: body.value.trim() || 'Your session text appears here.', tracked: $('#w-tracked').checked, score_type: $('#w-type').value, team: $('#w-team').checked, published: true };
     const okDay = /^\d{4}-\d{2}-\d{2}$/.test(day), memberTracks = TRACKS.filter((t) => t.audience !== 'coaches');
     const t = trackOf(draft.track_id), bl = okDay ? blockLine(t, day) : '';
     $('#w-prev').innerHTML = phone(progChips(memberTracks, draft.track_id, true) + (bl ? `<p class="blockline"><b>${esc(t.name)}</b> ${esc(bl)}</p>` : '') + workoutCard(draft, [], { asMember: true, pbs, inert: true }) + (okDay ? classList(staticRows(pcls, day, day), true) : ''), okDay ? dayLabel(parseDay(day), true) : 'Training');
@@ -492,7 +527,7 @@ async function programmingTab() {
       : t?.reveal === 'next_day' ? `Secret until ${dayLabel(parseDay(nextDay(day)), true)}. On ${dayLabel(parseDay(day), true)} members only get a box to log their score, then the session and its leaderboard go live the next day.`
       : `Members see it as soon as it is saved${t?.audience === 'selected' ? ', if they are on this programme' : ''}.`;
   };
-  const typeVis = () => ($('#w-type-field').hidden = !$('#w-tracked').checked);
+  const typeVis = () => { $('#w-type-field').hidden = !$('#w-tracked').checked; $('#w-team-field').hidden = !$('#w-tracked').checked; };
   form.addEventListener('input', prev); form.addEventListener('change', () => { typeVis(); prev(); }); $('#w-pv-as').onchange = prev; typeVis(); prev();
   const tokName = $('#tok-name'), tokPer = $('#tok-per'), tokAdd = $('#tok-add');
   tokName.onchange = () => {
@@ -511,7 +546,7 @@ async function programmingTab() {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const err = $('#w-error'); err.hidden = true;
-    const row = { day: $('#w-day').value, track_id: $('#w-track').value, title: $('#w-title').value.trim(), body: body.value.trim(), notes: $('#w-notes').value.trim(), tracked: $('#w-tracked').checked, score_type: $('#w-type').value, published: $('#w-pub').checked };
+    const row = { day: $('#w-day').value, track_id: $('#w-track').value, title: $('#w-title').value.trim(), body: body.value.trim(), notes: $('#w-notes').value.trim(), tracked: $('#w-tracked').checked, score_type: $('#w-type').value, team: $('#w-tracked').checked && $('#w-team').checked, published: $('#w-pub').checked };
     if (editing) row.id = editing.id;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(row.day)) { err.textContent = 'Please choose a date.'; err.hidden = false; return; }
     if (!row.track_id) { err.textContent = 'Add a programme first, on the Programmes tab.'; err.hidden = false; return; }

@@ -115,6 +115,23 @@ active) and to staff. See `supabase/005_burn_nutrition.sql`.
 - Food lookups go straight from the browser or app to Open Food Facts (`js/food.js`); the app's scanner
   is `@capacitor/barcode-scanner`, bundled by `mobile/scripts/native.js`.
 
+## Team workouts, staying signed in, and the website as an app
+
+- **Team workouts** (`supabase/011_team_scores.sql`): tick **Team workout** on a tracked workout and the
+  score box asks **Worked with** (plain text, "Jenny and Mark"; nobody is tagged). Every score can also
+  have a short **Comment**. Both show under the name on the leaderboard. Each person logs their own score.
+- **Staying signed in** (`js/data.js`): you stay signed in for 30 days from your last visit; every visit
+  (opening the site or app, or coming back to it) restarts the 30 days. On iPhone, Safari itself clears a
+  website's sign-in after 7 days unused unless it's added to the Home Screen, so the members page shows a
+  one-off tip to add it.
+- **The website as an app**: `app.webmanifest` and the Apple meta tags let members add the members page to
+  their Home Screen (iPhone: Share → Add to Home Screen; Android Chrome: Install app). Opened from there
+  it gets the app layout (`STANDALONE` in `js/config.js`).
+- **Barcode scanning on the website**: browsers with a built-in barcode reader use it (Chrome, Edge and
+  Samsung Internet on Android). Safari on iPhone (and every iPhone browser) and Firefox get the same
+  reader in WebAssembly (`barcode-detector` on jsDelivr), loaded the first time someone scans.
+- What only the App Store app can do: Apple Health, and the evening reminder (local notifications).
+
 ## The Burn: favourites, saved meals and weigh-ins
 
 - **Logging food in few taps** (`supabase/008_saved_foods.sql`): the add sheet opens on **Saved**

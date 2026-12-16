@@ -72,8 +72,25 @@ export const portion = (per100, grams) => {
 // ---------- Barcode scanner ----------
 // window.FPNative is added by the app build only (mobile/scripts/native.js); websites never have it.
 const native = () => window.Capacitor?.isNativePlatform?.() && window.FPNative?.scanBarcode ? window.FPNative : null;
-/** Whether this device can scan with the camera (the app always can; browsers vary). */
-export const canScan = () => !!native() || ('BarcodeDetector' in window && !!navigator.mediaDevices?.getUserMedia);
+/** Whether this device can scan with the camera: the app always can, and so can any browser with a camera. */
+export const canScan = () => !!native() || !!navigator.mediaDevices?.getUserMedia;
+
+// Browsers with a built-in barcode reader (Chrome on Android) use it. Safari on iPhone and iPad has none,
+// so they get the same reader in WebAssembly (barcode-detector, built on ZXing), loaded only when someone
+// first scans. Its decoder file (~1 MB) comes from the same CDN, pinned to this version.
+const PONYFILL = 'https://cdn.jsdelivr.net/npm/barcode-detector@3.2.6/ponyfill/+esm';
+const FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'];
+let detectorP = null;
+function detector() {
+  return (detectorP ||= (async () => {
+    if ('BarcodeDetector' in window) {
+      const have = await window.BarcodeDetector.getSupportedFormats?.().catch(() => []) || [];
+      if (have.includes('ean_13')) return new window.BarcodeDetector({ formats: FORMATS.filter((f) => have.includes(f)) });
+    }
+    const { BarcodeDetector } = await import(PONYFILL);
+    return new BarcodeDetector({ formats: FORMATS });
+  })().catch((e) => { detectorP = null; throw e; }));
+}
 
 /**
  * Opens the camera and resolves with the barcode number, or '' if the person cancels.
@@ -92,28 +109,29 @@ export async function scan() {
       throw e;
     }
   }
-  if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) throw new Error('no-scanner');
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('no-scanner');
   return webScan();
 }
 
 async function webScan() {
-  const formats = await window.BarcodeDetector.getSupportedFormats?.().catch(() => []) || [];
-  const want = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'].filter((f) => !formats.length || formats.includes(f));
-  const detector = new window.BarcodeDetector({ formats: want });
+  const reader = detector(); // starts loading while the camera opens
   const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false })
     .catch(() => { throw new Error('Camera access was blocked. Allow the camera for this site, or type the barcode number.'); });
   const box = document.createElement('div');
   box.className = 'scanbox';
-  box.innerHTML = '<div class="scanwin"><video playsinline muted></video><span class="scanline"></span></div><p>Point the camera at the barcode</p><button type="button" class="btn ghost">Cancel</button>';
+  box.innerHTML = '<div class="scanwin"><video playsinline muted autoplay></video><span class="scanline"></span></div><p>Point the camera at the barcode</p><button type="button" class="btn ghost">Cancel</button>';
   document.body.append(box);
   const video = box.querySelector('video'); video.srcObject = stream; await video.play().catch(() => {});
   return new Promise((resolve) => {
     let done = false;
     const stop = (v) => { if (done) return; done = true; stream.getTracks().forEach((t) => t.stop()); box.remove(); resolve(v); };
     box.querySelector('button').onclick = () => stop('');
+    let det = null;
+    reader.then((d) => { det = d; }).catch(() => { if (done) return; box.querySelector('p').textContent = "The scanner couldn't load. Check your signal, or cancel and type the number."; });
     const tick = async () => {
       if (done) return;
-      try { const codes = await detector.detect(video); const c = codes.find((x) => /^\d{6,14}$/.test(x.rawValue)); if (c) return stop(c.rawValue); } catch { /* frame not ready */ }
+      if (!det || video.readyState < 2) return setTimeout(tick, 200);
+      try { const codes = await det.detect(video); const c = codes.find((x) => /^\d{6,14}$/.test(x.rawValue)); if (c) return stop(c.rawValue); } catch { /* frame not ready */ }
       setTimeout(tick, 180);
     };
     tick();

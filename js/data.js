@@ -69,11 +69,30 @@ export async function client() {
   }
   return _client;
 }
+// ---------- Staying signed in ----------
+// Supabase keeps a session until sign-out (its refresh token doesn't expire), so on its own nobody would
+// ever be signed out. The gym's rule: you stay signed in for 30 days from your last visit. Every visit
+// (opening the site or app, or coming back to it) restarts the 30 days; 30 days away signs you out.
+const SEEN = 'fp-last-seen', IDLE = 30 * 864e5;
+export let idleSignedOut = false;
+export function touchSeen() { try { localStorage.setItem(SEEN, String(Date.now())); } catch { /* private mode */ } }
+/** Returns the session, or null if it had gone 30 days unused (and signs it out). */
+export async function staySignedIn(c, session) {
+  if (!session) return null;
+  let last = 0; try { last = +localStorage.getItem(SEEN) || 0; } catch { /* private mode */ }
+  if (last && Date.now() - last > IDLE) {
+    idleSignedOut = true; await c.auth.signOut().catch(() => {});
+    try { localStorage.removeItem(SEEN); } catch { /* private mode */ }
+    return null;
+  }
+  touchSeen(); return session;
+}
+
 /** null = signed out; {notAdmin} = signed in but not on the admin list; otherwise the admin. */
 export async function currentAdmin() {
   if (DEMO) return { id: 'demo', email: 'demo', demo: true };
   const c = await client();
-  const { data: { session } } = await c.auth.getSession();
+  const session = await staySignedIn(c, (await c.auth.getSession()).data.session);
   if (!session) return null;
   const me = { id: session.user.id, email: session.user.email };
   if (must(await c.rpc('fp_is_admin'))) return me;
@@ -82,7 +101,7 @@ export async function currentAdmin() {
   if ((await c.rpc('fp_is_admin')).data) return me;
   return { ...me, notAdmin: true };
 }
-export async function signIn(email, password) { const c = await client(); must(await c.auth.signInWithPassword({ email, password })); }
+export async function signIn(email, password) { const c = await client(); must(await c.auth.signInWithPassword({ email, password })); touchSeen(); }
 export async function signUp(email, password) {
   const c = await client();
   const d = must(await c.auth.signUp({ email, password, options: { emailRedirectTo: backTo() } }));

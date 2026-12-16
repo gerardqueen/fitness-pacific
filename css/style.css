@@ -590,3 +590,10 @@ html.noscroll{overflow:hidden}
 .glass.on svg{fill:#3ba3e8;stroke:#3ba3e8}
 .remind label{font-size:15px}
 .remind select{min-width:110px}
+
+/* Team workouts: who they worked with and a comment, on the leaderboard */
+.lbmeta{display:block;margin-top:3px;color:var(--mute);font:400 13px/1.35 var(--body,Barlow),sans-serif;text-transform:none;letter-spacing:0}
+
+/* Add-to-Home-Screen tip */
+.banner.install{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.banner.install>span:first-child{flex:1 1 240px}
