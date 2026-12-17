@@ -99,6 +99,36 @@ export async function removeAvatar() {
   must(await c.rpc('fp_set_avatar', { p_url: null }));
   await clearAvatars(c, `avatars/${ME.user_id}`, null);
 }
+// ---------- Privacy: Burn health-data consent, and deleting your own account ----------
+// supabase/012_privacy.sql. Until it has been run, consent isn't asked for (so nothing breaks).
+const missingFn = (e) => /fp_(my_|give_)?health_consent|fp_health_consents|fp_delete_my_account|schema cache|does not exist/i.test(e?.message || '');
+/** When you agreed to The Burn storing your health data (null = not yet). */
+export async function healthConsent() {
+  if (DEMO) return demo().portal.me.health_consent_at ?? 'demo';
+  const c = await client(), r = await c.rpc('fp_my_health_consent');
+  if (r.error) { if (missingFn(r.error)) return 'not-required'; throw new Error(r.error.message); }
+  return r.data || null;
+}
+export async function giveHealthConsent() {
+  if (DEMO) { const s = demo(); s.portal.me.health_consent_at = new Date().toISOString(); return dsave(s); }
+  const c = await client(); must(await c.rpc('fp_give_health_consent'));
+}
+/** Staff: {user_id: agreed_at} for everyone, so the Burn tab can show who hasn't agreed yet. */
+export async function healthConsents() {
+  if (DEMO) return {};
+  const c = await client(), r = await c.rpc('fp_health_consents');
+  if (r.error) { if (missingFn(r.error)) return null; throw new Error(r.error.message); }
+  return Object.fromEntries((r.data || []).map((x) => [x.user_id, x.health_consent_at]));
+}
+/** Deletes your login and everything tied to it. Website admins are refused (another admin removes them). */
+export async function deleteMyAccount() {
+  if (DEMO) throw new Error('Not in demo mode.');
+  const c = await client();
+  await clearAvatars(c, `avatars/${ME.user_id}`, null).catch(() => {});
+  must(await c.rpc('fp_delete_my_account'));
+  await c.auth.signOut().catch(() => {});
+}
+
 async function clearAvatars(c, folder, keep) {
   const { data } = await c.storage.from('fp-photos').list(folder);
   const old = (data || []).map((f) => `${folder}/${f.name}`).filter((p) => p !== keep);

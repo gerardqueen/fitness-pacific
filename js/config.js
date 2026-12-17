@@ -10,6 +10,8 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_FOVoJOnhYgprUMoNnmK4Ww_jqDBpDZG
 // Emailed links (confirm sign-up, reset password) can't open inside the app, so they land on
 // the members page on the website.
 export const WEB_APP_URL = 'https://gerardqueen.github.io/fitness-pacific/app.html';
+// The website's own pages (privacy, terms) by full address, so links work inside the iPhone app too.
+export const SITE_PAGE = (page) => WEB_APP_URL.replace(/app\.html.*$/, page);
 
 // App mode: inside the iPhone or Android app, or add ?app to the members page on the website to
 // see it. Everyone, coaches and admins included, gets the member view there; programming and
