@@ -47,5 +47,8 @@ let html = readFileSync(join(root, 'app.html'), 'utf8');
 html = html.replace('<meta name="robots" content="noindex">\n', '').replace('<title>Fitness Pacific members</title>', '<title>Fitness Pacific</title>');
 if (!html.includes('<script type="module" src="js/app.js"></script>')) throw new Error('app.html script tag not found');
 html = html.replace('<script type="module" src="js/app.js"></script>', '<script src="js/native.js"></script>\n<script type="module" src="js/app.js"></script>');
+// Privacy and terms live on the website, not in the app bundle.
+const site = (readFileSync(join(root, 'js', 'config.js'), 'utf8').match(/WEB_APP_URL = '([^']+)'/) || [])[1]?.replace(/app\.html.*$/, '');
+if (site) html = html.replace(/href="(privacy|terms)\.html"/g, `href="${site}$1.html"`);
 writeFileSync(join(out, 'index.html'), html);
 console.log('Built www/ from app.html');

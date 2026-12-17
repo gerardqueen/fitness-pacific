@@ -236,6 +236,18 @@ Demo: `app.html?demo=member&app&teamup` shows the app with TeamUp simulated.
 - Database: run `supabase/004_register_avatars.sql` (done on fitness-pacific).
 
 
+## Privacy, terms and consent
+
+- `privacy.html`: the full privacy policy (what's collected, lawful bases, who handles it, how long it's kept,
+  rights, complaints). `terms.html`: terms of use, including the health note for The Burn. Both are linked from the
+  site footer, the sign-in screen and the Account tab.
+- **Burn consent:** food, weight, body fat and Apple Health activity are health data, so a Burn member agrees once
+  on the Nutrition tab before anything is kept (`fp_profiles.health_consent_at`). Coaches see "hasn't agreed to the
+  health data terms yet" on that person's Burn card.
+- **Delete my account** (Account tab → Your data): deletes the login and, through `on delete cascade`, everything
+  tied to it; the photo is removed from storage first. Website admins can't delete themselves here.
+- All of this needs `supabase/012_privacy.sql`. Until it has been run, consent isn't asked for and nothing breaks.
+
 ## Going live (website only, no app store)
 
 The plan is to launch on the website: members add the members page to their Home Screen. The iPhone app
@@ -263,5 +275,14 @@ stays in TestFlight for later (Apple Health, the evening reminder).
    and `FP_ALERT_FROM` = `Fitness Pacific website <enquiries@fitnesspacific.co.uk>`.
 6. **Clear the demo content:** run the two cleanup lines at the bottom of `supabase/demo_seed.sql`, then
    delete the `burn.demo@example.com` user in Authentication → Users.
-7. **Show members how to add it to their Home Screen:** iPhone: Safari → Share → Add to Home Screen.
+7. **Privacy (needed before real members):** run `supabase/012_privacy.sql` (Burn health-data consent and
+   "Delete my account"; the demo Burn member stays as it is). Then:
+   - **Register with the ICO** and pay the data protection fee (tier 1, £52 a year, £47 by direct debit):
+     https://ico.org.uk/fee. The Burn stores health data, so the gym needs to be registered.
+   - **Check the details in `privacy.html` and `terms.html` with Quinny:** the business name as registered
+     (the page says "Fitness Pacific"), the contact email and phone, and the minimum age (written as 16).
+   - **Once a year:** delete enquiries older than 12 months (Website content → Enquiries) and accounts of people
+     who left more than 12 months ago and haven't signed in (People tab). The privacy policy promises this.
+   - Add the website's privacy policy link to TeamUp (Documents → Policies) so members see both.
+8. **Show members how to add it to their Home Screen:** iPhone: Safari → Share → Add to Home Screen.
    Android: Chrome → ⋮ → Add to Home screen / Install app. (Members also get a one-off tip on their phone.)

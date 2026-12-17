@@ -597,3 +597,10 @@ html.noscroll{overflow:hidden}
 /* Add-to-Home-Screen tip */
 .banner.install{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .banner.install>span:first-child{flex:1 1 240px}
+
+/* Privacy: Burn consent list and Delete my account */
+ul.plain{margin:6px 0 12px;padding-left:20px;list-style:disc}
+ul.plain li{margin:4px 0}
+details.del{margin-top:10px}
+details.del>summary{cursor:pointer;color:var(--stop);font-weight:600}
+details.del p{margin:10px 0}

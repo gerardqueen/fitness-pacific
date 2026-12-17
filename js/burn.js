@@ -11,6 +11,7 @@ import * as food from './food.js';
 import * as health from './health.js';
 import * as reminder from './reminder.js';
 import { METHODS, SITE_LABEL, sitesFor, bodyFat, kg, stone } from './bodyfat.js';
+import { SITE_PAGE } from './config.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -37,8 +38,30 @@ export function init(helpers) { H = helpers; }
 // Member: Nutrition
 // ============================================================================
 let FDAY = todayIso();
+// Food, weight, body fat and activity are health data, so a member agrees once before any of it is kept.
+function consentCard() {
+  $('#pane').innerHTML = `<div class="panel" style="max-width:620px">
+    <h3 class="grp" style="margin-top:0">Before you start The Burn</h3>
+    <p>To coach you on The Burn, Fitness Pacific keeps some information about your health:</p>
+    <ul class="plain">
+      <li>the food and water you log, and the calorie and macro targets and meal plans your coach sets</li>
+      <li>your weight, and the skinfold (caliper) tests your coach takes at the start and end, with your age and sex, to work out body fat</li>
+      <li>if you use the iPhone app and switch it on, your daily steps, active calories and workouts from Apple Health</li>
+    </ul>
+    <p>Only you and Fitness Pacific's coaches and admins can see it. It's never shared with other members or used for advertising. You can stop at any time by asking a coach, and you can delete your account and everything in it from the Account tab. <a href="${SITE_PAGE('privacy.html')}" target="_blank" rel="noopener">Privacy policy</a></p>
+    <p class="hint">The Burn gives general nutrition coaching, not medical advice. If you have a medical condition, are pregnant, or have had problems with eating, check with your GP first.</p>
+    <div class="formrow"><button class="btn" type="button" id="hc-yes">I agree, start The Burn</button></div>
+  </div>`;
+  $('#hc-yes').onclick = async (e) => {
+    e.target.disabled = true;
+    try { await db.giveHealthConsent(); foodTab(); } catch (ex) { e.target.disabled = false; H.flash(H.nice(ex.message)); }
+  };
+}
 export async function foodTab() {
   const g0 = H.gen(), me = H.me();
+  const consent = await db.healthConsent();
+  if (g0 !== H.gen()) return;
+  if (!consent) return consentCard();
   const wMon = iso(monday(parseDay(FDAY))), wSun = iso(addDays(parseDay(wMon), 6)), yday = iso(addDays(parseDay(FDAY), -1));
   const [tg, allLogs, plans, acts, saved, waterRows] = await Promise.all([db.targets(me.user_id), db.foodLog(me.user_id, yday < wMon ? yday : wMon, wSun), db.mealPlans(me.user_id, FDAY, FDAY), db.activity(me.user_id, wMon, wSun).catch(() => []), db.savedFoods().catch(() => []), db.water(me.user_id, FDAY, FDAY).catch(() => null)]);
   if (g0 !== H.gen()) return;
@@ -372,7 +395,7 @@ const dot = (lvl, label = LEVEL[lvl]) => `<span class="dot ${lvl}" title="${esc(
 export async function burnTab() {
   if (CLIENT) return clientView();
   const g0 = H.gen(), to = iso(addDays(parseDay(BWEEK), 6)), nDays = daysIn(BWEEK), thisWeek = BWEEK === iso(monday());
-  const [rows, cfg] = await Promise.all([db.burnSummary(BWEEK, to), db.burnConfig()]);
+  const [rows, cfg, consents] = await Promise.all([db.burnSummary(BWEEK, to), db.burnConfig(), db.healthConsents().catch(() => null)]);
   if (g0 !== H.gen()) return;
   CFG = cfg;
   const order = { r: 0, a: 1, n: 2, g: 3 };
@@ -386,7 +409,7 @@ export async function burnTab() {
       <div class="legend">${dot('r')} ${count('r')} need attention ${dot('a')} ${count('a')} keep an eye ${dot('g')} ${count('g')} on track</div>
     </div>
     ${rated.length ? `<div class="bgrid">${rated.map(({ r, c }) => `<button type="button" class="bcard lvl-${c.all}" data-u="${esc(r.user_id)}">
-      <div class="bhead"><span class="bname">${dot(c.all)}<b>${esc(r.name || r.email)}</b></span><small>${r.last_logged ? `last logged ${esc(dayLabel(parseDay(r.last_logged)))}` : 'nothing logged yet'}</small></div>
+      <div class="bhead"><span class="bname">${dot(c.all)}<b>${esc(r.name || r.email)}</b></span><small>${consents && !consents[r.user_id] ? 'hasn\'t agreed to the health data terms yet' : r.last_logged ? `last logged ${esc(dayLabel(parseDay(r.last_logged)))}` : 'nothing logged yet'}</small></div>
       ${r.weight_now != null || r.bf_start != null ? `<p class="bcline">${r.weight_now != null ? `<span>Weight <b>${kg(r.weight_now)}</b>${r.weight_start != null && r.weight_start !== r.weight_now ? ` <em class="${r.weight_now < r.weight_start ? 'down' : 'up'}">${r.weight_now < r.weight_start ? '−' : '+'}${kg(Math.abs(r.weight_now - r.weight_start))}</em>` : ''}</span>` : ''}${r.bf_start != null ? `<span>Body fat <b>${r.bf_start}%</b>${r.bf_end != null ? ` → <b>${r.bf_end}%</b> <em class="${r.bf_end < r.bf_start ? 'down' : 'up'}">${r.bf_end < r.bf_start ? '−' : '+'}${Math.abs(Math.round((r.bf_end - r.bf_start) * 10) / 10)} pts</em>` : ' at the start'}</span>` : ''}</p>` : ''}
       <div class="bstats">
         <div class="bst ${c.kcal}"><span>Calories</span><b>${r.avg_kcal != null ? kc(r.avg_kcal) : '–'}</b><small>${(() => { const kt = r.kcal_target ?? (r.kcal_week ? Math.round(r.kcal_week / 7) : null); return kt ? `a day, target ${kc(kt)}${r.avg_kcal != null ? ` (${r.avg_kcal >= kt ? '+' : ''}${Math.round((r.avg_kcal - kt) / kt * 100)}%)` : ''}` : 'no target set'; })()}</small></div>

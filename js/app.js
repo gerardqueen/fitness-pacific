@@ -4,7 +4,7 @@
 import * as auth from './data.js';
 import * as db from './portal.js';
 import { DAYS } from './defaults.js';
-import { APP, NATIVE, STANDALONE } from './config.js';
+import { APP, NATIVE, STANDALONE, SITE_PAGE } from './config.js';
 import * as burn from './burn.js';
 import * as health from './health.js';
 
@@ -97,7 +97,7 @@ const signOut = async () => { await auth.signOut(); location.href = location.pat
 async function boot() {
   if (arrivedFromReset || inRecovery) return showReset();
   try { ME = await db.me($('#l-name').value.trim()); } catch (e) { return showLogin(nice(e.message)); }
-  if (!ME) return showLogin(linkError ? 'That link has expired or was already used. Request a new one below.' : auth.idleSignedOut ? "You haven't been on for 30 days, so you've been signed out to keep your account safe. Sign in again below." : '');
+  if (!ME) return showLogin(linkError ? 'That link has expired or was already used. Request a new one below.' : auth.idleSignedOut ? "You haven't been on for 30 days, so you've been signed out to keep your account safe. Sign in again below." : new URLSearchParams(location.search).has('deleted') ? 'Your account and everything in it has been deleted.' : '');
   $('#signout').hidden = !!ME.demo; $('#signout').onclick = signOut;
   if (ME.status !== 'active') return showWait();
   show('#app-view');
@@ -748,7 +748,15 @@ async function accountTab() {
       <p class="hint">If someone set up your account with a temporary password, choose your own here.</p>
       <div class="two"><div class="field"><label for="pw-1">New password</label><input id="pw-1" type="password" autocomplete="new-password" minlength="8"></div>
         <div class="field"><label for="pw-2">Type it again</label><input id="pw-2" type="password" autocomplete="new-password" minlength="8"></div></div>
-      <div class="formrow"><button class="btn ghost" type="submit">Change password</button></div><p class="error" id="pw-error" hidden role="alert"></p></form>`}`;
+      <div class="formrow"><button class="btn ghost" type="submit">Change password</button></div><p class="error" id="pw-error" hidden role="alert"></p></form>`}
+    <div class="panel" style="max-width:560px;margin-top:18px">
+      <h3 class="grp" style="margin-top:0">Your data</h3>
+      <p class="hint">What we keep and why is in the <a href="${SITE_PAGE('privacy.html')}" target="_blank" rel="noopener">privacy policy</a>; using the members area means you agree to the <a href="${SITE_PAGE('terms.html')}" target="_blank" rel="noopener">terms</a>. To get a copy of your data, email the gym.</p>
+      ${ME.demo ? '' : ME.is_admin ? '<p class="hint">You are a website admin, so your account can\'t be deleted here. Another admin takes you off the admin list first.</p>' : `<details class="del"><summary>Delete my account</summary>
+        <p>This deletes your login, profile, photo, scores, PBs, bookings made here and, on The Burn, your food log, weigh-ins, body fat tests and activity. It can't be undone. Your membership on TeamUp is separate and isn't affected.</p>
+        <div class="field"><label for="del-confirm">Type DELETE to confirm</label><input id="del-confirm" autocomplete="off"></div>
+        <div class="formrow"><button class="btn danger" type="button" id="del-go">Delete my account</button></div></details>`}
+    </div>`;
   $('#acc-form').onsubmit = async (e) => { e.preventDefault(); try { await db.updateMe($('#a-name').value.trim(), $('#a-board').checked); ME = await db.me(); $('#who').textContent = whoLine(); flash('Saved.'); } catch (ex) { flash(nice(ex.message)); } };
   $('#pw-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -765,6 +773,12 @@ async function accountTab() {
     try { await db.setAvatar(f); ME = await db.me(); flash('Photo saved.'); accountTab(); } catch (ex) { flash(nice(ex.message)); }
   };
   $('#a-nophoto')?.addEventListener('click', async (e) => { if (!armed(e.target)) return; try { await db.removeAvatar(); ME = await db.me(); flash('Photo removed.'); accountTab(); } catch (ex) { flash(nice(ex.message)); } });
+  $('#del-go')?.addEventListener('click', async (e) => {
+    if ($('#del-confirm').value.trim().toUpperCase() !== 'DELETE') return flash('Type DELETE in the box to confirm.');
+    e.target.disabled = true;
+    try { await db.deleteMyAccount(); location.href = 'app.html?deleted'; }
+    catch (ex) { e.target.disabled = false; flash(nice(ex.message)); }
+  });
   $('#a-sync')?.addEventListener('click', async (e) => { e.target.disabled = true; const r = await db.teamup('sync'); ME = await db.me(); flash(r.message || (r.active ? 'Membership found.' : 'No active membership found for this email.')); accountTab(); });
 }
 
