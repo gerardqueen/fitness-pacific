@@ -204,9 +204,9 @@ call (TeamUp's own errors confirm the field). With no live membership, or if Tea
 classes left), the member gets a "Book as a drop-in" sheet that opens TeamUp's page for that class,
 where TeamUp takes the £8 with the card it holds.
 
-**Drop-in pass:** TeamUp has no paid drop-in yet. For the £8 to be offered on TeamUp, Quinny
-creates one in TeamUp (a one-class pass, £8). Then paste its buy link into the "Drop in" card
-(Admin → Memberships → Button goes to).
+**Drop-in:** each TeamUp class already offers a £8 "Single Session" under "View registration
+options". The drop-in sheet, the homepage classes and the Drop in card all open TeamUp's schedule on
+that class (`/c/schedule?date=…&e=<event id>`), so TeamUp takes the £8 with the card it holds.
 
 **Website schedule:** the homepage schedule comes live from TeamUp (`fp-teamup` action
 `public_timetable`, no sign-in, class details only): the next seven days, with dates, coaches and
@@ -342,3 +342,7 @@ redirect URLs use the new address, and the dummy workouts are cleared. Apple Hea
    - Add the website's privacy policy link to TeamUp (Documents → Policies) so members see both.
 8. **Show members how to add it to their Home Screen:** iPhone: Safari → Share → Add to Home Screen.
    Android: Chrome → ⋮ → Add to Home screen / Install app. (Members also get a one-off tip on their phone.)
+
+**Feedback replies (016_feedback_thread.sql):** each reply an admin saves is added to the report's
+thread with its time (earlier replies are kept), and a New or Looking-at-it report becomes
+Answered, which takes it off the Open list. It stays under "Answered and closed" and All.

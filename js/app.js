@@ -379,8 +379,8 @@ function dropIn(r, res) {
   const url = /^https:\/\/([a-z0-9-]+\.)*goteamup\.com\//i.test(res.url || '') ? res.url : TEAMUP_SHOP;
   const body = burn.sheet('Book as a drop-in', `
     <p><b>${esc(r.name)}</b><br>${esc(dayLabel(parseDay(r.day), true))}, ${t12(r.start_time)}</p>
-    <p class="hint" style="margin:10px 0 16px">${esc(res.error || 'There is no membership on your TeamUp account that covers this class.')} A drop-in is £8, paid on TeamUp with the card saved there, the same as booking in the TeamUp app.</p>
-    <a class="btn" style="width:100%;justify-content:center" href="${esc(url)}" target="_blank" rel="noopener" data-go>Pay £8 drop-in on TeamUp</a>
+    <p class="hint" style="margin:10px 0 16px">${esc(res.error || 'There is no membership on your TeamUp account that covers this class.')} Book it on TeamUp as a Single Session (£8): tap "View registration options", then "Single Session". TeamUp uses the card saved there, the same as booking in the TeamUp app.</p>
+    <a class="btn" style="width:100%;justify-content:center" href="${esc(url)}" target="_blank" rel="noopener" data-go>Book a £8 single session on TeamUp</a>
     <a class="btn ghost" style="width:100%;justify-content:center;margin-top:10px" href="${esc(TEAMUP_SHOP)}memberships/" target="_blank" rel="noopener" data-go>See memberships</a>
     <p class="hint" style="margin-top:14px">Once it is paid, come back here: the class shows as booked.</p>`);
   body.addEventListener('click', (e) => { if (e.target.closest('[data-go]')) { burn.closeSheet(); setTimeout(() => { dropTT(); GEN++; openTab(TAB); }, 1500); } });

@@ -78,10 +78,11 @@ async function tu(path: string, init: { method?: string; body?: unknown } = {}, 
   } finally { clearTimeout(timer); }
 }
 const results = (d: any): any[] => (Array.isArray(d) ? d : d?.results ?? d?.data ?? []);
-// TeamUp's public pages. A class's own page (customer_url) is where a member pays for a drop-in.
+// TeamUp's public pages.
 const SHOP = 'https://goteamup.com/p/88113-fitness-pacific/';
-// TeamUp gives it as a path (/p/88113-fitness-pacific/e/…/); make it a full goteamup.com address.
-const classUrl = (e: any) => { const u = String(e?.customer_url ?? ''); return /^\/p\/[\w\/-]+$/.test(u) ? `https://goteamup.com${u}` : /^https:\/\/([a-z0-9-]+\.)*goteamup\.com\//i.test(u) ? u : ''; };
+// A class on TeamUp's schedule, opened on its booking window ("View registration options"), where a
+// member without a membership can pay £8 for a Single Session with the card TeamUp holds.
+const classUrl = (e: any) => { const s = startOf(e); return e?.id && s ? `${SHOP}c/schedule?date=${londonDay(s)}&e=${encodeURIComponent(String(e.id))}` : ''; };
 // A member's attendances come oldest first (regulars have thousands), and filters on the class date are
 // ignored, so read the newest two pages: that covers anything booked for the coming fortnight.
 async function recentAttendances(cid: string) {

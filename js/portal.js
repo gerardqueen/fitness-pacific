@@ -345,7 +345,7 @@ function demoTeamup(action, p) {
   if (action === 'link' || action === 'unlink') { const x = s.portal.people.find((q) => q.user_id === p.user_id); if (x) Object.assign(x, action === 'link' ? { teamup_id: p.customer_id, teamup_plan: 'Three A Week Membership', teamup_status: 'active' } : { teamup_id: null, teamup_plan: null, teamup_status: 'not matched' }); dsave(s); return { ok: true, plan: action === 'link' ? 'Three A Week Membership' : null }; }
   if (action === 'book') {
     // Demo: the member is on two a week, so a third booking shows the drop-in step.
-    if (s.portal.tu.length >= 2) return { ok: false, pay: true, url: 'https://goteamup.com/p/88113-fitness-pacific/', error: 'TeamUp says your membership has no classes left this week.' };
+    if (s.portal.tu.length >= 2) return { ok: false, pay: true, url: 'https://goteamup.com/p/88113-fitness-pacific/c/schedule', error: 'TeamUp says your membership has no classes left this week.' };
     s.portal.tu.push(p.event_id); dsave(s); return { ok: true, booked: true };
   }
   if (action === 'cancel') { s.portal.tu = s.portal.tu.filter((x) => x !== p.event_id); dsave(s); return { ok: true }; }
@@ -716,12 +716,12 @@ export async function saveBurnConfig(cfg) {
 // ---------- Beta feedback ----------
 // supabase/014_feedback.sql. Members send one bug or one suggestion at a time, with an optional
 // screenshot in the private fp-feedback bucket; admins set a status and can reply.
-export const FEEDBACK_STATUS = { new: 'New', looking: 'Looking at it', planned: 'Planned', fixed: 'Fixed', wontfix: "Won't do" };
+export const FEEDBACK_STATUS = { new: 'New', looking: 'Looking at it', answered: 'Answered', planned: 'Planned', fixed: 'Fixed', wontfix: "Won't do" };
 function demoFeedback() {
   const s = demo();
   if (!s.feedback) {
     s.feedback = [
-      { id: 'f1', user_id: 'u1', name: 'Eilidh S.', email: 'eilidhs@example.com', kind: 'bug', area: 'Leaderboard', severity: 'annoying', body: 'My partner\'s name got cut off on the leaderboard on my phone.', context: { device: 'iPhone', browser: 'Safari', mode: 'Home Screen', tab: 'Training', screen: '390×844' }, status: 'looking', reply: 'Thanks, looking at it this week.', created_at: new Date(Date.now() - 2 * 864e5).toISOString(), updated_at: new Date(Date.now() - 864e5).toISOString() },
+      { id: 'f1', user_id: 'u1', name: 'Eilidh S.', email: 'eilidhs@example.com', kind: 'bug', area: 'Leaderboard', severity: 'annoying', body: 'My partner\'s name got cut off on the leaderboard on my phone.', context: { device: 'iPhone', browser: 'Safari', mode: 'Home Screen', tab: 'Training', screen: '390×844' }, status: 'answered', reply: 'Thanks, looking at it this week.', thread: [{ from: 'gym', body: 'Thanks, looking at it this week.', at: new Date(Date.now() - 864e5).toISOString() }], created_at: new Date(Date.now() - 2 * 864e5).toISOString(), updated_at: new Date(Date.now() - 864e5).toISOString() },
       { id: 'f2', user_id: 'u3', name: 'Isla K.', email: 'islak@example.com', kind: 'idea', area: 'PBs', severity: null, body: 'Could PBs show a little graph of how they\'ve gone up?', context: { device: 'Android', browser: 'Chrome', mode: 'Browser', tab: 'PBs', screen: '412×915' }, status: 'new', reply: null, created_at: new Date(Date.now() - 3 * 36e5).toISOString() },
     ];
     dsave(s);
@@ -748,7 +748,7 @@ export async function sendFeedback({ kind, area, severity, body, file, context }
 export async function myFeedback() {
   if (DEMO) return demoFeedback().feedback.filter((f) => f.user_id === 'me');
   const c = await client();
-  return must(await c.from('fp_feedback').select('id,kind,area,severity,body,status,reply,created_at,updated_at').eq('user_id', ME.user_id).order('created_at', { ascending: false }).limit(30));
+  return must(await c.from('fp_feedback').select('id,kind,area,severity,body,status,reply,thread,created_at,updated_at').eq('user_id', ME.user_id).order('created_at', { ascending: false }).limit(30));
 }
 export async function allFeedback() {
   if (DEMO) return demoFeedback().feedback.map((f) => ({ ...f }));
@@ -756,9 +756,15 @@ export async function allFeedback() {
   return must(await c.from('fp_feedback').select('*').order('created_at', { ascending: false }).limit(500));
 }
 export async function setFeedback(id, status, reply) {
-  if (DEMO) { const s = demoFeedback(); Object.assign(s.feedback.find((f) => f.id === id), { status, reply: reply || null, updated_at: new Date().toISOString() }); return dsave(s); }
+  // A reply is added to the report's thread (the database keeps the earlier ones), and a report that was
+  // New or Looking at it becomes Answered. An empty reply box just changes the status.
+  if (DEMO) {
+    const s = demoFeedback(), f = s.feedback.find((x) => x.id === id), at = new Date().toISOString();
+    if (reply && reply !== f.reply) { f.thread = [...(f.thread || []), { from: 'gym', body: reply, at }]; f.reply = reply; if (['new', 'looking'].includes(status)) status = 'answered'; }
+    Object.assign(f, { status, updated_at: at }); return dsave(s);
+  }
   const c = await client();
-  must(await c.from('fp_feedback').update({ status, reply: reply || null }).eq('id', id));
+  must(await c.from('fp_feedback').update(reply ? { status, reply } : { status }).eq('id', id));
 }
 export async function deleteFeedback(row) {
   if (DEMO) { const s = demoFeedback(); s.feedback = s.feedback.filter((f) => f.id !== row.id); return dsave(s); }

@@ -15,7 +15,10 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const SEV = [['blocker', 'Stops me using it'], ['annoying', 'Gets in the way'], ['minor', 'Minor']];
 const SEV_ADMIN = { blocker: 'Stops them using it', annoying: 'Gets in the way', minor: 'Minor' };
 const STATUS = db.FEEDBACK_STATUS;
-const OPEN = ['new', 'looking', 'planned'];
+// Open = still needs a reply or action. Answered, planned, fixed and won't do are off the Open list.
+const OPEN = ['new', 'looking'];
+const threadOf = (f) => (Array.isArray(f.thread) && f.thread.length ? f.thread : f.reply ? [{ from: 'gym', body: f.reply, at: f.updated_at || f.created_at }] : []);
+const threadHtml = (f, who) => threadOf(f).map((m) => `<div class="fb-msg"><span>${esc(who)} · ${when(m.at)}</span><p>${esc(m.body)}</p></div>`).join('');
 const when = (t) => {
   const m = Math.round((Date.now() - Date.parse(t)) / 60000);
   return m < 2 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -82,7 +85,7 @@ export async function open() {
     const mine = await db.myFeedback();
     $('#fb-mine', body).innerHTML = mine.length ? `<div class="fb-mine">${mine.map((f) => `<div class="fb-item">
         <div class="fb-top"><span class="pill ${f.status}">${esc(STATUS[f.status])}</span><span>${f.kind === 'bug' ? 'Bug' : 'Idea'} · ${esc(f.area)} · ${when(f.created_at)}</span></div>
-        <p>${esc(f.body)}</p>${f.reply ? `<p class="fb-reply"><b>Reply:</b> ${esc(f.reply)}</p>` : ''}</div>`).join('')}</div>`
+        <p>${esc(f.body)}</p>${threadOf(f).length ? `<div class="fb-thread">${threadHtml(f, 'Fitness Pacific')}</div>` : ''}</div>`).join('')}</div>`
       : '<p class="hint">Nothing yet. What you send shows here, with what we\'re doing about it.</p>';
   } catch { $('#fb-mine', body).innerHTML = '<p class="hint">Your earlier reports couldn\'t be loaded just now.</p>'; }
 }
@@ -92,25 +95,27 @@ let FILTER = 'open';
 export async function adminTab() {
   const pane = $('#pane');
   const rows = await db.allFeedback();
-  const show = rows.filter((f) => FILTER === 'all' || (FILTER === 'open' ? OPEN.includes(f.status) : FILTER === 'blockers' ? f.kind === 'bug' && f.severity === 'blocker' && OPEN.includes(f.status) : f.kind === FILTER));
+  const show = rows.filter((f) => FILTER === 'all' || (FILTER === 'open' ? OPEN.includes(f.status) : FILTER === 'done' ? !OPEN.includes(f.status) : FILTER === 'blockers' ? f.kind === 'bug' && f.severity === 'blocker' && OPEN.includes(f.status) : f.kind === FILTER));
   const count = (fn) => rows.filter(fn).length;
   const filters = [['open', `Open (${count((f) => OPEN.includes(f.status))})`], ['blockers', `Stopping people (${count((f) => f.kind === 'bug' && f.severity === 'blocker' && OPEN.includes(f.status))})`],
+    ['done', `Answered and closed (${count((f) => !OPEN.includes(f.status))})`],
     ['bug', `Bugs (${count((f) => f.kind === 'bug')})`], ['idea', `Ideas (${count((f) => f.kind === 'idea')})`], ['all', `All (${rows.length})`]];
-  pane.innerHTML = `<p class="hint" style="margin-bottom:14px">Bugs and ideas from the Feedback button in the members area. Set a status and add a reply: the member sees both under "Your reports". Each new report is also emailed to Geed.</p>
+  pane.innerHTML = `<p class="hint" style="margin-bottom:14px">Bugs and ideas from the Feedback button in the members area. Reply and Save: the member sees it under "Your reports", the reply is kept in the report's thread, and the report moves from Open to "Answered and closed". Each new report is also emailed to Geed.</p>
     <div class="formrow" style="justify-content:space-between;margin-bottom:14px"><div class="chips" id="fb-filter">${filters.map(([k, l]) => `<button type="button" class="chip ${k === FILTER ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
       <button class="btn ghost sm" type="button" id="fb-csv" ${rows.length ? '' : 'disabled'}>Download CSV</button></div>
     <div class="rows">${show.length ? show.map((f) => {
       const c = f.context || {};
-      return `<div class="rw fb-row ${f.kind === 'bug' && f.severity === 'blocker' && OPEN.includes(f.status) ? 'hot' : ''}" data-id="${esc(f.id)}">
+      return `<div class="rw fb-row ${f.kind === 'bug' && f.severity === 'blocker' && OPEN.includes(f.status) ? 'hot' : ''} ${OPEN.includes(f.status) ? '' : 'done'}" data-id="${esc(f.id)}">
         <div class="txt">
-          <div class="fb-top"><span class="pill ${f.kind}">${f.kind === 'bug' ? 'Bug' : 'Idea'}</span>${f.kind === 'bug' && f.severity ? `<span class="pill sev-${f.severity}">${esc(SEV_ADMIN[f.severity])}</span>` : ''}<b>${esc(f.area)}</b></div>
+          <div class="fb-top"><span class="pill ${f.status}">${esc(STATUS[f.status])}</span><span class="pill ${f.kind}">${f.kind === 'bug' ? 'Bug' : 'Idea'}</span>${f.kind === 'bug' && f.severity ? `<span class="pill sev-${f.severity}">${esc(SEV_ADMIN[f.severity])}</span>` : ''}<b>${esc(f.area)}</b></div>
           <p class="fb-body">${esc(f.body)}</p>
           <span>${esc(f.name || f.email)} · ${when(f.created_at)} · ${esc([c.device, c.browser, c.mode, c.screen].filter(Boolean).join(', '))}${c.tab ? ` · on ${esc(c.tab)}` : ''}${c.version ? ` · ${esc(c.version)}` : ''}</span>
           ${f.screenshot ? `<button class="linkish" type="button" data-shot="${esc(f.screenshot)}">View screenshot</button>` : ''}
+          ${threadOf(f).length ? `<div class="fb-thread">${threadHtml(f, 'You replied')}</div>` : ''}
         </div>
         <div class="fb-triage">
           <select data-status aria-label="Status">${Object.entries(STATUS).map(([k, l]) => `<option value="${k}" ${k === f.status ? 'selected' : ''}>${l}</option>`).join('')}</select>
-          <textarea data-reply rows="2" maxlength="2000" placeholder="Reply to ${esc((f.name || 'them').split(' ')[0])} (optional)">${esc(f.reply || '')}</textarea>
+          <textarea data-reply rows="2" maxlength="2000" placeholder="${threadOf(f).length ? 'Add another reply' : 'Reply to ' + esc((f.name || 'them').split(' ')[0])} (optional)"></textarea>
           <div class="formrow"><button class="btn sm" type="button" data-save>Save</button><button class="ib" type="button" data-del aria-label="Delete report">Delete</button></div>
         </div></div>`;
     }).join('') : `<p class="hint">${rows.length ? 'Nothing here with this filter.' : 'No feedback yet. Members send it from the Feedback button at the top of the members area.'}</p>`}</div>`;
@@ -122,10 +127,18 @@ export async function adminTab() {
     const rw = e.target.closest('.fb-row'); if (!rw) return;
     const f = rows.find((x) => x.id === rw.dataset.id);
     try {
-      if (e.target.closest('[data-save]')) { await db.setFeedback(f.id, $('[data-status]', rw).value, $('[data-reply]', rw).value.trim()); H.flash('Saved. The member sees it under "Your reports".'); return adminTab(); }
+      const save = e.target.closest('[data-save]');
+      if (save) {
+        const reply = $('[data-reply]', rw).value.trim(); let status = $('[data-status]', rw).value;
+        if (reply && OPEN.includes(status)) status = 'answered'; // replied: off the Open list, still under "Answered and closed"
+        save.disabled = true; save.textContent = 'Saving…';
+        await db.setFeedback(f.id, status, reply);
+        H.flash(reply ? `Reply sent to ${(f.name || 'the member').split(' ')[0]}. It's under "Answered and closed" now, and they see it in "Your reports".` : `Saved as ${STATUS[status]}.`);
+        return adminTab();
+      }
       const del = e.target.closest('[data-del]');
       if (del && H.armed(del)) { await db.deleteFeedback(f); H.flash('Deleted.'); return adminTab(); }
-    } catch (ex) { H.flash(H.nice(ex.message)); }
+    } catch (ex) { H.flash(H.nice(ex.message)); $$('[data-save]', pane).forEach((b) => { b.disabled = false; b.textContent = 'Save'; }); }
   };
 }
 export const newCount = async () => (await db.allFeedback()).filter((f) => f.status === 'new').length;
