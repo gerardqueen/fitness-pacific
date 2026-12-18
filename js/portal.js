@@ -343,7 +343,11 @@ function demoTeamup(action, p) {
   if (action === 'mark') return { ok: true };
   if (action === 'search') return { ok: true, customers: ['Jamie Ryan', 'Jamie Reid', 'Jamie-Lee Ross'].filter((n) => n.toLowerCase().includes(String(p.q).toLowerCase().split(' ')[0])).map((name, i) => ({ id: 'c' + (i + 10), name, email: name.toLowerCase().replace(/[^a-z]/g, '') + '@example.com' })) };
   if (action === 'link' || action === 'unlink') { const x = s.portal.people.find((q) => q.user_id === p.user_id); if (x) Object.assign(x, action === 'link' ? { teamup_id: p.customer_id, teamup_plan: 'Three A Week Membership', teamup_status: 'active' } : { teamup_id: null, teamup_plan: null, teamup_status: 'not matched' }); dsave(s); return { ok: true, plan: action === 'link' ? 'Three A Week Membership' : null }; }
-  if (action === 'book') { s.portal.tu.push(p.event_id); dsave(s); return { ok: true }; }
+  if (action === 'book') {
+    // Demo: the member is on two a week, so a third booking shows the drop-in step.
+    if (s.portal.tu.length >= 2) return { ok: false, pay: true, url: 'https://goteamup.com/p/88113-fitness-pacific/', error: 'TeamUp says your membership has no classes left this week.' };
+    s.portal.tu.push(p.event_id); dsave(s); return { ok: true, booked: true };
+  }
   if (action === 'cancel') { s.portal.tu = s.portal.tu.filter((x) => x !== p.event_id); dsave(s); return { ok: true }; }
   return { ok: false, error: 'Unknown action.' };
 }
@@ -352,7 +356,10 @@ export async function teamup(action, payload = {}) {
   if (DEMO) return { linked: false };
   try {
     const c = await client();
-    const { data, error } = await c.functions.invoke('fp-teamup', { body: { action, ...payload } });
+    // Never leave a button waiting forever: give up after 25 seconds with a clear message.
+    const call = c.functions.invoke('fp-teamup', { body: { action, ...payload } });
+    const late = new Promise((res) => setTimeout(() => res({ data: null, error: { message: 'TeamUp is taking too long. Check the TeamUp app before trying again.' } }), 25000));
+    const { data, error } = await Promise.race([call, late]);
     if (error) return { linked: false, error: error.message };
     return data || { linked: false };
   } catch (e) { return { linked: false, error: e.message }; }
@@ -368,7 +375,14 @@ export async function cancelBooking(id) {
 }
 /** Live classes from TeamUp between two dates, with spaces and whether this member is booked. */
 export const liveTimetable = (from, to) => teamup('timetable', { from, to });
-export async function bookEvent(eventId) { const r = await teamup('book', { event_id: eventId }); if (!r.ok) throw new Error(r.error || 'TeamUp did not accept the booking.'); }
+/** Books a TeamUp class. Returns { booked, waitlist } or, with no membership, { pay: true, url, error }
+ *  so the member can buy a drop-in on TeamUp's page for that class with the card TeamUp holds. */
+export async function bookEvent(eventId) {
+  const r = await teamup('book', { event_id: eventId });
+  if (r.pay) return { pay: true, url: r.url, error: r.error };
+  if (!r.ok) throw new Error(r.error || 'TeamUp did not accept the booking.');
+  return { booked: true, waitlist: !!r.waitlist };
+}
 export async function cancelEvent(eventId) { const r = await teamup('cancel', { event_id: eventId }); if (!r.ok) throw new Error(r.error || 'TeamUp did not cancel the booking.'); }
 
 // Admins: link a member to their TeamUp customer by hand (different or shared email).

@@ -15,8 +15,10 @@
 //   status     → { linked }
 //   sync       → finds the member in TeamUp by their confirmed email and stores their membership
 //                (shown to coaches when approving; accounts are only ever switched on by a coach or admin)
+//   public_timetable → { from, to } no sign-in: the website's schedule (class details only)
 //   timetable  → { from, to } live classes with spaces, and whether this member is booked
-//   book       → { event_id } registers them for that TeamUp class
+//   book       → { event_id } registers them for that TeamUp class, or with no membership returns
+//                { pay: true, url } so they buy a drop-in on TeamUp's page for that class
 //   cancel     → { event_id } unregisters them
 //   roster     → coaches: { event_id } who is booked into a class, with any account photo here
 //   mark       → coaches: { attendance_id, present } marks attendance in TeamUp (best effort; the
@@ -28,8 +30,10 @@
 //
 // Checked against live TeamUp (18 Dec 2026): events filter with start_gte/start_lte (local time) and
 // expand=instructors; customers search with query= (email= is ignored); attendances and
-// customer_memberships filter with event= / customer=. Booking (POST /events/:id/register) is not
-// yet tested with a real member. Fields are still read tolerantly; "inspect" shows raw samples.
+// customer_memberships filter with event= / customer= (both together work too). Attendances list
+// oldest first. POST /events/:id/register takes { customer } (checked with a customer that does not
+// exist: TeamUp names the field it wants); a member with no live membership is sent to the class's
+// TeamUp page to pay for a drop-in. Fields are still read tolerantly; "inspect" shows raw samples.
 // Failures come back as readable messages, and nothing is shown as booked unless TeamUp says so.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
@@ -62,8 +66,10 @@ async function tu(path: string, init: { method?: string; body?: unknown } = {}, 
     const text = await res.text(); let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
     if (res.status === 401 && !retried) { const was = SCHEME; SCHEME = SCHEME === 'Bearer' ? 'Token' : 'Bearer'; try { return await tu(path, init, true); } catch (e) { SCHEME = was; throw e; } }
     if (!res.ok) {
-      const why = data?.detail ?? data?.message ?? data?.error ?? (Array.isArray(data?.non_field_errors) ? data.non_field_errors.join(' ') : '');
-      throw new Error(`TeamUp said ${res.status}${why ? `: ${why}` : ''}`);
+      // TeamUp errors look like { type, code, message, field_errors: { customer: ['…'] } }; message is often empty.
+      const fe = data?.field_errors && typeof data.field_errors === 'object' ? Object.values(data.field_errors).flat().join(' ') : '';
+      const why = first(data?.detail, data?.message, Array.isArray(data?.non_field_errors) ? data.non_field_errors.join(' ') : '', fe, typeof data?.error === 'string' ? data.error : '') ?? '';
+      const err: any = new Error(`TeamUp said ${res.status}${why ? `: ${why}` : ''}`); err.status = res.status; err.why = String(why); throw err;
     }
     return data;
   } catch (e) {
@@ -72,6 +78,19 @@ async function tu(path: string, init: { method?: string; body?: unknown } = {}, 
   } finally { clearTimeout(timer); }
 }
 const results = (d: any): any[] => (Array.isArray(d) ? d : d?.results ?? d?.data ?? []);
+// TeamUp's public pages. A class's own page (customer_url) is where a member pays for a drop-in.
+const SHOP = 'https://goteamup.com/p/88113-fitness-pacific/';
+// TeamUp gives it as a path (/p/88113-fitness-pacific/e/…/); make it a full goteamup.com address.
+const classUrl = (e: any) => { const u = String(e?.customer_url ?? ''); return /^\/p\/[\w\/-]+$/.test(u) ? `https://goteamup.com${u}` : /^https:\/\/([a-z0-9-]+\.)*goteamup\.com\//i.test(u) ? u : ''; };
+// A member's attendances come oldest first (regulars have thousands), and filters on the class date are
+// ignored, so read the newest two pages: that covers anything booked for the coming fortnight.
+async function recentAttendances(cid: string) {
+  const c = encodeURIComponent(cid), head = await tu(`/api/v2/attendances?customer=${c}&page_size=1`);
+  const last = Math.max(1, Math.ceil(Number(head?.count ?? 0) / 100));
+  const want = last > 1 ? [last - 1, last] : [1];
+  const got = await Promise.all(want.map((p) => tu(`/api/v2/attendances?customer=${c}&page_size=100&page=${p}`).then(results)));
+  return got.flat();
+}
 // Follow "next" links for a few pages. TeamUp may return absolute URLs; keep the path only.
 async function pages(path: string, max = 5) {
   const out: any[] = []; let url: string | null = path;
@@ -110,6 +129,22 @@ Deno.serve(async (req) => {
   let body: any = {}; try { body = await req.json(); } catch { /* empty body */ }
   const action = String(body.action ?? 'status');
   if (action === 'status') return json({ linked: !!TOKEN });
+
+  // The public website's schedule: this week's classes straight from TeamUp. No sign-in needed, so it
+  // carries class details only (name, time, coach, spaces), never who is booked.
+  if (action === 'public_timetable') {
+    if (!TOKEN) return json({ ok: false, error: 'TeamUp is not linked yet.' });
+    const from = String(body.from ?? ''), to = String(body.to ?? '');
+    if (!isDay(from) || !isDay(to) || to < from || (Date.parse(to) - Date.parse(from)) / 864e5 > 14) return json({ ok: false, error: 'Missing dates.' });
+    try {
+      const raw = await pages(`/api/v2/events?start_gte=${from}T00:00&start_lte=${to}T23:59&sort=start&status=active&expand=instructors&page_size=100`, 3);
+      const events = raw.filter((e) => { const s = startOf(e); if (!s || cancelledOf(e) || e.is_appointment) return false; const d = londonDay(s); return d >= from && d <= to; })
+        .map((e) => { const s = startOf(e), cap = capOf(e), bk = bookedOf(e);
+          return { day: londonDay(s), time: londonTime(s), end: e.ends_at ? londonTime(e.ends_at) : null, name: nameOf(e), coach: coachOf(e), spaces: cap != null && bk != null ? Math.max(0, cap - bk) : null, url: classUrl(e) }; })
+        .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
+      return new Response(JSON.stringify({ ok: true, events }), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' } });
+    } catch (e) { return json({ ok: false, error: (e as Error).message }); }
+  }
 
   const db = createClient(Deno.env.get('SUPABASE_URL')!, (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY'))!);
   const jwt = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '');
@@ -198,7 +233,7 @@ Deno.serve(async (req) => {
       const cid = await findCustomer();
       const mine = new Set<string>(), waiting = new Set<string>();
       if (cid) {
-        const att = await pages(`/api/v2/attendances?customer=${encodeURIComponent(cid)}&page_size=100`, 4).catch(() => []);
+        const att = await recentAttendances(cid).catch(() => []);
         for (const a of att) {
           if (a.customer != null && String(idOf(a.customer)) !== cid) continue;
           const ev = String(idOf(first(a.event, a.event_id)) ?? ''), st = String(a.status ?? '');
@@ -210,7 +245,7 @@ Deno.serve(async (req) => {
         linked: true, ok: true, matched: !!cid,
         events: events.map((e) => {
           const s = startOf(e), id = String(e.id);
-          return { id, day: londonDay(s), time: londonTime(s), name: nameOf(e), coach: coachOf(e), capacity: capOf(e), booked: bookedOf(e), mine: mine.has(id), waitlisted: waiting.has(id) };
+          return { id, day: londonDay(s), time: londonTime(s), name: nameOf(e), coach: coachOf(e), capacity: capOf(e), booked: bookedOf(e), mine: mine.has(id), waitlisted: waiting.has(id), url: classUrl(e) };
         }).sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time)),
       });
     }
@@ -221,8 +256,27 @@ Deno.serve(async (req) => {
       const cid = await findCustomer();
       if (!cid) return json({ ok: false, error: 'Your account is not matched to TeamUp yet. Check your membership on the Account tab first.' });
       const customer = /^\d+$/.test(cid) ? Number(cid) : cid;
-      await tu(`/api/v2/events/${ev}/${action === 'book' ? 'register' : 'unregister'}`, { method: 'POST', body: { customer } });
-      return json({ ok: true });
+      if (action === 'cancel') {
+        await tu(`/api/v2/events/${ev}/unregister`, { method: 'POST', body: { customer } });
+        return json({ ok: true, booked: false });
+      }
+      // No live membership: send them to TeamUp's own page for this class, where they buy a drop-in
+      // with the card TeamUp already holds, the same as booking in the TeamUp app.
+      const payInstead = async (why: string) => {
+        let url = SHOP; try { url = classUrl(await tu(`/api/v2/events/${ev}`)) || SHOP; } catch { /* use the shop */ }
+        return json({ ok: false, pay: true, url, error: why });
+      };
+      const plan = await planFor(cid).catch(() => null);
+      if (plan && !plan.has) return payInstead('You have no live membership in TeamUp, so this class is booked as a drop-in.');
+      try {
+        const r = await tu(`/api/v2/events/${ev}/register`, { method: 'POST', body: { customer } });
+        return json({ ok: true, booked: true, waitlist: /wait/i.test(String(r?.status ?? '')) });
+      } catch (e) {
+        const st = (e as any).status;
+        // 400 / 402 / 403: TeamUp refused for this customer (no credits left, membership does not cover the class…).
+        if (st === 400 || st === 402 || st === 403) return payInstead(String((e as any).why || 'TeamUp needs a payment for this class.'));
+        throw e;
+      }
     }
 
     const isCoach = isAdmin || (profile.role === 'coach' && profile.status === 'active');

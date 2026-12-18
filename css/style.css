@@ -104,7 +104,7 @@ h2{font-size:clamp(28px,3.6vw,42px);line-height:1.1}
 .takes{font-size:14px;color:var(--mute);margin-top:10px}
 
 /* memberships */
-.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px}
 .plan{background:var(--raise);border:1px solid var(--line);border-radius:var(--r);padding:22px;display:grid;gap:8px;align-content:start;position:relative}
 .plan.hl{border-color:var(--gold);background:#000}
 .plan.hl .tag{background:var(--gold)}
@@ -657,3 +657,17 @@ details.del p{margin:10px 0}
 @media (max-width:700px){.fb-row{flex-direction:column}.fb-triage{width:100%}}
 @media (max-width:440px){.fb-btn{padding-inline:10px}}
 .rw .fb-top b{display:inline;white-space:normal}
+/* Members area messages: a toast at the bottom of the screen, seen wherever the page is scrolled. */
+#flash{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));color:#fff;transform:translateX(-50%);z-index:60;margin:0!important;width:min(560px,calc(100vw - 28px));background:#17181a;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+#flash.bad{border-color:color-mix(in srgb,#e5484d 60%,transparent);background:color-mix(in srgb,#e5484d 16%,#17181a)}
+[aria-busy="true"]{opacity:.7;cursor:progress}
+.appmode #flash{bottom:calc(86px + env(safe-area-inset-bottom))}
+/* Homepage schedule live from TeamUp: each class is a link to book it there. */
+a.slot.live{color:inherit;text-decoration:none;transition:border-color .15s,transform .15s}
+a.slot.live:hover,a.slot.live:focus-visible{border-color:var(--chalk);transform:translateY(-1px)}
+.slot .n em.full{border-color:#e5484d;color:#ff8a8d}
+.day h3 small{font:inherit;font-size:12px;letter-spacing:1px;color:var(--mute);opacity:.8;margin-left:4px}
+/* Membership card buttons sit at the bottom of each card. */
+.plan{display:flex;flex-direction:column}
+.plan .plan-btn{margin-top:auto;align-self:flex-start;white-space:normal;max-width:100%;text-align:center}
+.plan p:last-of-type{margin-bottom:10px}

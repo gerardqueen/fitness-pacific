@@ -59,6 +59,18 @@ export async function sendEnquiry(row) {
   fetch(`${SUPABASE_URL}/functions/v1/fp-enquiry-alert`, { method: 'POST', keepalive: true, headers: { ...H, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
 }
 
+/** The next seven days of classes, straight from TeamUp, for the homepage schedule. Null if it
+ *  cannot be loaded, so the saved timetable is shown instead. */
+export async function loadLiveWeek(from, to) {
+  if (DEMO) return null;
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/fp-teamup`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'public_timetable', from, to }), signal: ctl.signal });
+    const d = r.ok ? await r.json() : null;
+    return d?.ok && Array.isArray(d.events) && d.events.length ? d.events : null;
+  } catch { return null; } finally { clearTimeout(timer); }
+}
+
 /** The gym's latest Instagram posts for the homepage strip (empty until an admin connects Instagram). */
 export async function loadInstagram() {
   if (DEMO) return { username: '', posts: [] };

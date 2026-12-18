@@ -1,6 +1,6 @@
 // Public landing page: draws the timetable, coaches, memberships and programming from the
 // database (or the built-in content), and sends the enquiry form.
-import { loadSite, sendEnquiry, loadInstagram } from './data.js';
+import { loadSite, sendEnquiry, loadInstagram, loadLiveWeek } from './data.js';
 import { DAYS } from './defaults.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -11,7 +11,11 @@ const initials = (n) => n.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toU
 const safeUrl = (u) => (/^https?:\/\//i.test(u || '') ? u : '');
 const CACHE = 'fp-site-cache-v1';
 
-let SITE = null;
+let SITE = null, LIVE = null; // LIVE: the next seven days from TeamUp, by weekday 1-7
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const wdOf = (isoDay) => { const d = new Date(isoDay + 'T12:00:00').getDay(); return d === 0 ? 7 : d; };
+const TEAMUP_HOME = 'https://goteamup.com/p/88113-fitness-pacific/';
+const isTeamup = (u) => /^https:\/\/([a-z0-9-]+\.)*goteamup\.com\//i.test(u || '');
 let DAY = (() => { const d = new Date().getDay(); return d === 0 ? 7 : d; })();
 
 function draw(site) {
@@ -20,12 +24,15 @@ function draw(site) {
   $$('[data-s]').forEach((el) => { const v = s[el.dataset.s]; el.textContent = v || ''; el.hidden = !v; });
   $$('[data-s-href]').forEach((el) => { const u = safeUrl(s[el.dataset.sHref]); el.hidden = !u; if (u) el.href = u; });
   $$('[data-teamup]').forEach((el) => { const u = safeUrl(s.teamup); el.hidden = !u; if (u) el.href = u; });
+  // "Free class": the free-class card's TeamUp link, so changing it in the admin changes this too.
+  const free = site.memberships.find((m) => /free/i.test(m.name) && safeUrl(m.link));
+  const fc = $('#free-class'); if (fc && free) fc.href = free.link;
   const art = $('#hero-art'), hero = safeUrl(s.hero_image) || (/^data:image\//.test(s.hero_image || '') ? s.hero_image : '');
   art.classList.toggle('photo', !!hero);
   art.innerHTML = hero ? `<img src="${esc(hero)}" alt="Training at Fitness Pacific">` : `<img src="img/logo-full.png" alt="Fitness Pacific logo" width="360" height="420">`;
 
   // At a glance
-  const coachCount = site.coaches.length, classCount = site.classes.length;
+  const coachCount = site.coaches.length, classCount = LIVE ? Object.values(LIVE).flat().length : site.classes.length;
   $('#facts').innerHTML = [
     classCount ? [classCount, 'sessions a week'] : null,
     coachCount ? [coachCount, 'coaches on the floor'] : null,
@@ -36,16 +43,40 @@ function draw(site) {
 }
 
 function drawWeek() {
-  const used = [1, 2, 3, 4, 5, 6, 7].filter((d) => d <= 6 || SITE.classes.some((c) => c.day === 7));
+  const has7 = LIVE ? LIVE[7]?.length : SITE.classes.some((c) => c.day === 7);
+  const used = [1, 2, 3, 4, 5, 6, 7].filter((d) => d <= 6 || has7);
   if (!used.includes(DAY)) DAY = 1;
   $('#daytabs').innerHTML = used.map((d) => `<button type="button" data-day="${d}" aria-pressed="${d === DAY}">${DAYS[d - 1].slice(0, 3)}</button>`).join('');
   $('#week').style.setProperty('--cols', used.length);
   $('#week').innerHTML = used.map((d) => {
+    if (LIVE) {
+      const rows = LIVE[d] || [], date = LIVE.dates[d];
+      const when = date ? new Date(date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
+      return `<div class="day ${d === DAY ? 'sel' : ''}"><h3>${DAYS[d - 1]}${when ? ` <small>${esc(when)}</small>` : ''}</h3>${rows.length ? rows.map((c) => {
+        const left = c.spaces == null ? '' : c.spaces === 0 ? 'Full' : c.spaces <= 3 ? `${c.spaces} left` : '';
+        const href = isTeamup(c.url) ? c.url : TEAMUP_HOME;
+        return `<a class="slot live" href="${esc(href)}" target="_blank" rel="noopener" aria-label="Book ${esc(c.name)} at ${t12(c.time)} on TeamUp">
+          <span class="t">${t12(c.time)}</span><span class="n">${esc(c.name)}${left ? ` <em class="${c.spaces === 0 ? 'full' : ''}">${esc(left)}</em>` : ''}</span><span class="c">${esc(c.coach || '')}</span></a>`;
+      }).join('') : '<p class="rest">No classes</p>'}</div>`;
+    }
     const rows = SITE.classes.filter((c) => c.day === d);
     return `<div class="day ${d === DAY ? 'sel' : ''}"><h3>${DAYS[d - 1]}</h3>${rows.length ? rows.map((c) => `<div class="slot">
       <span class="t">${t12(c.start_time)}</span><span class="n">${esc(c.name)}${c.note ? ` <em>${esc(c.note)}</em>` : ''}</span><span class="c">${esc(c.coach || '')}</span></div>`).join('')
       : '<p class="rest">Rest day</p>'}</div>`;
   }).join('');
+  const live = $('#live-note'); if (live) live.hidden = !LIVE;
+}
+// The next seven days from TeamUp: each weekday tab shows its next date, so changes made in
+// TeamUp (a new class, a cover coach, a cancelled session) show here within a few minutes.
+async function loadLive() {
+  const today = new Date(), end = new Date(today); end.setDate(end.getDate() + 6);
+  const events = await loadLiveWeek(iso(today), iso(end));
+  if (!events) return;
+  const by = { dates: {} };
+  for (let i = 0; i < 7; i++) { const d = new Date(today); d.setDate(d.getDate() + i); by.dates[wdOf(iso(d))] = iso(d); }
+  for (const e of events) (by[wdOf(e.day)] ||= []).push(e);
+  LIVE = by;
+  if (SITE) draw(SITE);
 }
 $('#daytabs').addEventListener('click', (e) => { const b = e.target.closest('[data-day]'); if (!b) return; DAY = +b.dataset.day; drawWeek(); });
 
@@ -65,10 +96,15 @@ function drawCoaches() {
 
 function drawPlans() {
   $('#membership').hidden = !SITE.memberships.length;
-  $('#plans').innerHTML = SITE.memberships.map((m) => `<article class="plan ${m.highlight ? 'hl' : ''}">
+  $('#plans').innerHTML = SITE.memberships.map((m) => {
+    const link = /^#[a-z-]+$/.test(m.link || '') ? m.link : safeUrl(m.link), ext = /^https/.test(link);
+    const label = m.button || (link === '#enquire' ? 'Ask us' : 'Join');
+    return `<article class="plan ${m.highlight ? 'hl' : ''}">
     ${m.highlight ? '<span class="tag">Most popular</span>' : ''}<h3>${esc(m.name)}</h3>
     <p class="price"><b>${esc(m.price)}</b>${m.period ? ` <span>${esc(m.period)}</span>` : ''}</p>
-    ${m.description ? `<p>${esc(m.description)}</p>` : ''}</article>`).join('');
+    ${m.description ? `<p>${esc(m.description)}</p>` : ''}
+    ${link ? `<a class="btn ${m.highlight ? '' : 'ghost'} sm plan-btn" href="${esc(link)}"${ext ? ' target="_blank" rel="noopener"' : ''}>${esc(label)}</a>` : ''}</article>`;
+  }).join('');
   const cur = $('#e-interest').value;
   $('#e-interest').innerHTML = ['Joining: not sure which option yet', ...SITE.memberships.map((m) => m.name), 'A free trial or taster class', 'Something else']
     .map((o) => `<option>${esc(o)}</option>`).join('');
@@ -154,3 +190,4 @@ loadSite().then((site) => {
   if (site.source === 'live') { try { localStorage.setItem(CACHE, JSON.stringify(site)); } catch {} }
   drawInstagram();
 });
+loadLive();

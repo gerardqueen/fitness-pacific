@@ -244,7 +244,8 @@ function drawTabs() {
   $('#tabs').innerHTML = tabList().map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === TAB ? 'active' : ''}">${l}${k === 'people' && PENDING ? `<span class="count">${PENDING}</span>` : ''}${k === 'feedback' && FB_NEW ? `<span class="count">${FB_NEW}</span>` : ''}</button>`).join('');
 }
 $('#tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { EDIT = null; openTab(b.dataset.tab); } };
-function flash(msg) { const f = $('#flash'); f.textContent = msg; f.hidden = false; clearTimeout(flash.t); flash.t = setTimeout(() => (f.hidden = true), 5000); }
+// Shown as a toast at the bottom of the screen, so it is seen wherever the page is scrolled.
+function flash(msg, bad = false) { const f = $('#flash'); f.textContent = msg; f.classList.toggle('bad', !!bad); f.hidden = false; clearTimeout(flash.t); flash.t = setTimeout(() => (f.hidden = true), bad ? 8000 : 5000); }
 // Each draw takes a number; a slower, older draw that finishes late is dropped.
 let GEN = 0;
 async function openTab(k) {
@@ -352,15 +353,39 @@ function wireBooking(root, tt, redraw) {
     const bk = e.target.closest('[data-book]'), cx = e.target.closest('[data-cancel]'), el = e.target.closest('[data-key]');
     if ((!bk && !cx) || !el) return;
     const r = tt.rows.find((x) => x.key === el.dataset.key); if (!r) return;
-    (bk || cx).disabled = true;
+    const btn = bk || cx; if (btn.disabled) return;
+    btn.disabled = true; btn.textContent = bk ? 'Booking…' : 'Cancelling…'; btn.setAttribute('aria-busy', 'true');
     try {
-      if (r.event) { await (bk ? db.bookEvent(r.event) : db.cancelEvent(r.event)); flash(bk ? 'Booked. It is in TeamUp too.' : 'Booking cancelled in TeamUp.'); }
-      else if (bk) { await db.book(r.cls, r.day); flash('Preview booking saved. No place is held in TeamUp yet.'); }
-      else await db.cancelBooking(r.booking);
-    } catch (ex) { flash(nice(ex.message)); }
-    dropTT(); GEN++; redraw();
+      if (r.event && bk) {
+        const res = await db.bookEvent(r.event);
+        if (res.pay) { btn.disabled = false; btn.textContent = 'Book'; btn.removeAttribute('aria-busy'); return dropIn(r, res); }
+        // Show it as booked straight away; the fresh list from TeamUp follows in the background.
+        r.mine = res.waitlist ? 'waitlist' : 'booked'; if (!res.waitlist && r.booked != null) r.booked++;
+        flash(res.waitlist ? `You are on the waitlist for ${r.name}.` : `Booked: ${r.name}, ${t12(r.start_time)}. It is in TeamUp too.`);
+      } else if (r.event) {
+        await db.cancelEvent(r.event);
+        if (r.mine === 'booked' && r.booked) r.booked--; r.mine = '';
+        flash(`Cancelled: ${r.name}. TeamUp has it too.`);
+      } else if (bk) { await db.book(r.cls, r.day); flash('Preview booking saved. No place is held in TeamUp yet.'); dropTT(); }
+      else { await db.cancelBooking(r.booking); dropTT(); }
+    } catch (ex) { flash(nice(ex.message), true); }
+    GEN++; await redraw();
+    if (r.event) setTimeout(() => { dropTT(); if (TAB === 'training' || TAB === 'book') { GEN++; redraw(); } }, 4000);
   };
 }
+// No live membership: TeamUp takes a drop-in payment on its own page for the class, with the card
+// it already holds (or asks for one), the same as booking in the TeamUp app.
+function dropIn(r, res) {
+  const url = /^https:\/\/([a-z0-9-]+\.)*goteamup\.com\//i.test(res.url || '') ? res.url : TEAMUP_SHOP;
+  const body = burn.sheet('Book as a drop-in', `
+    <p><b>${esc(r.name)}</b><br>${esc(dayLabel(parseDay(r.day), true))}, ${t12(r.start_time)}</p>
+    <p class="hint" style="margin:10px 0 16px">${esc(res.error || 'There is no membership on your TeamUp account that covers this class.')} A drop-in is £8, paid on TeamUp with the card saved there, the same as booking in the TeamUp app.</p>
+    <a class="btn" style="width:100%;justify-content:center" href="${esc(url)}" target="_blank" rel="noopener" data-go>Pay £8 drop-in on TeamUp</a>
+    <a class="btn ghost" style="width:100%;justify-content:center;margin-top:10px" href="${esc(TEAMUP_SHOP)}memberships/" target="_blank" rel="noopener" data-go>See memberships</a>
+    <p class="hint" style="margin-top:14px">Once it is paid, come back here: the class shows as booked.</p>`);
+  body.addEventListener('click', (e) => { if (e.target.closest('[data-go]')) { burn.closeSheet(); setTimeout(() => { dropTT(); GEN++; openTab(TAB); }, 1500); } });
+}
+const TEAMUP_SHOP = 'https://goteamup.com/p/88113-fitness-pacific/';
 
 // ---------- Training: one day at a time ----------
 // The programme switch starts on the first programme (Classes). Others, such as The Burn,

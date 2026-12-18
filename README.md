@@ -196,6 +196,24 @@ the timetable (classes, coaches, booked/capacity) and the customer, attendance a
 Not yet tested with a real member: matching them by email, booking/cancelling, and whether TeamUp
 holds 3-a-week members to 3 sessions when the booking comes through the site.
 
+Booking (fixed 18 Dec): a member's TeamUp bookings list oldest first (regulars have 900 to 3,300),
+so the app reads the newest two pages; before, it read the oldest 400 and never saw a new booking,
+which looked like "nothing happens". Book shows "Booking…", ticks the class straight away, and the
+message is a toast at the bottom of the screen. `POST /events/:id/register {customer}` is the right
+call (TeamUp's own errors confirm the field). With no live membership, or if TeamUp refuses (no
+classes left), the member gets a "Book as a drop-in" sheet that opens TeamUp's page for that class,
+where TeamUp takes the £8 with the card it holds.
+
+**Drop-in pass:** TeamUp has no paid drop-in yet. For the £8 to be offered on TeamUp, Quinny
+creates one in TeamUp (a one-class pass, £8). Then paste its buy link into the "Drop in" card
+(Admin → Memberships → Button goes to).
+
+**Website schedule:** the homepage schedule comes live from TeamUp (`fp-teamup` action
+`public_timetable`, no sign-in, class details only): the next seven days, with dates, coaches and
+"x left" when nearly full, and each class links to its TeamUp page. If TeamUp cannot be reached,
+the saved timetable shows instead. Membership cards have buttons (SQL `015_membership_links.sql`)
+that go to TeamUp's buy pages; the hero's orange "Free class" button uses the free-class card's link.
+
 **Preview for coaches:** the Programming tab shows a live phone-sized view of the session as a
 member will see it, with your PBs, a sample member's, or none. On the Training tab, "See this
 day as a member" does the same for a whole day.

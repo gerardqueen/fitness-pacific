@@ -166,6 +166,8 @@ const SCHEMAS = {
       { k: 'price', label: 'Price', req: true, ph: '£65 or Ask us', max: 20 },
       { k: 'period', label: 'Per', ph: 'per month', max: 30 },
       { k: 'description', label: 'Description', type: 'textarea', max: 300 },
+      { k: 'button', label: 'Button text', ph: 'Join', max: 30 },
+      { k: 'link', label: 'Button goes to', ph: 'TeamUp buy link (https://…), or #enquire', max: 300 },
       { k: 'highlight', label: 'Mark as most popular', type: 'bool', def: false },
       { k: 'published', label: 'Show on the website', type: 'bool', def: true },
     ],
