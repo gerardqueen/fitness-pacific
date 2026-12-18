@@ -344,7 +344,18 @@ async function timetable(from, to) {
 const ttNote = (tt) => (tt.live ? (tt.matched ? '' : 'Your email is not matched to a TeamUp account yet, so booking will not work. Check your membership on the Account tab.') : TT_NOTE || PREVIEW_NOTE);
 const full = (r) => r.capacity != null && r.booked != null && r.booked >= r.capacity;
 const spaces = (r) => (r.capacity == null || r.booked == null ? '' : full(r) ? 'Full' : `${r.capacity - r.booked} space${r.capacity - r.booked === 1 ? '' : 's'} left`);
-const stateText = (r) => ({ booked: 'Booked', waitlist: 'On the waitlist', preview: 'Preview booking' }[r.mine] || (finished(r.day, r.start_time) ? '' : full(r) && r.event ? `Full · ${r.waiting ? `${r.waiting} waiting` : 'waitlist open'}` : spaces(r)));
+// Booked/waitlist state only: the numbers are shown by the capacity meter below.
+const stateText = (r) => ({ booked: 'Booked', waitlist: 'On the waitlist', preview: 'Preview booking' }[r.mine] || (capMeter(r) ? '' : finished(r.day, r.start_time) ? '' : spaces(r)));
+// How full a class is, from TeamUp: "6 / 14" with a bar, so members see at a glance how busy it
+// is. Amber when 3 or fewer places are left, red when full (with how many are waiting).
+function capMeter(r) {
+  if (r.capacity == null || r.booked == null || !r.capacity || finished(r.day, r.start_time)) return '';
+  const n = Math.min(r.booked, r.capacity), left = r.capacity - n, pct = Math.round((n / r.capacity) * 100);
+  const lvl = left <= 0 ? 'full' : left <= 3 ? 'low' : '';
+  const note = left <= 0 ? (r.waiting ? `Full · ${r.waiting} waiting` : 'Full') : `${left} left`;
+  return `<div class="cap ${lvl}" title="${n} of ${r.capacity} places booked"><span class="cap-n"><b>${n}</b> / ${r.capacity}</span>
+    <span class="cap-bar" aria-hidden="true"><i style="width:${pct}%"></i></span><span class="cap-l">${esc(note)}</span></div>`;
+}
 // A full TeamUp class offers its waitlist; someone on it can leave it.
 const rowActions = (r) => (finished(r.day, r.start_time) ? '<span class="hint">Finished</span>'
   : r.mine === 'waitlist' ? '<button class="ib" data-unwait>Leave waitlist</button>'
@@ -353,7 +364,7 @@ const rowActions = (r) => (finished(r.day, r.start_time) ? '<span class="hint">F
   : '<button class="btn sm" data-book>Book</button>');
 function classRow(r) {
   return `<div class="rw cl ${r.mine ? 'mine' : ''} ${finished(r.day, r.start_time) ? 'off' : ''}" data-key="${esc(r.key)}"><span class="cltime">${t12(r.start_time)}</span>
-    <div class="txt"><b>${esc(r.name)}${r.note ? ` <em class="pill">${esc(r.note)}</em>` : ''}</b><span>${esc([r.coach, stateText(r)].filter(Boolean).join(' · '))}</span></div>
+    <div class="txt"><b>${esc(r.name)}${r.note ? ` <em class="pill">${esc(r.note)}</em>` : ''}</b><span>${esc([r.coach, stateText(r)].filter(Boolean).join(' · '))}</span>${capMeter(r)}</div>
     <div class="acts">${rowActions(r)}</div></div>`;
 }
 function wireBooking(root, tt, redraw) {
@@ -651,7 +662,7 @@ async function bookTab() {
   if (g !== GEN) return;
   const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(WEEK, i)).filter((d, i) => i < 6 || tt.rows.some((r) => r.day === iso(d)));
   const slot = (r) => `<div class="slot ${r.mine ? 'mine' : ''} ${finished(r.day, r.start_time) ? 'off' : ''}" data-key="${esc(r.key)}"><span class="t">${t12(r.start_time)}</span>
-      <span class="n">${esc(r.name)}${r.note ? ` <em>${esc(r.note)}</em>` : ''}</span><span class="c">${esc(r.coach)}</span>${stateText(r) ? `<span class="st ${r.mine ? '' : 'plain'}">${esc(stateText(r))}</span>` : ''}
+      <span class="n">${esc(r.name)}${r.note ? ` <em>${esc(r.note)}</em>` : ''}</span><span class="c">${esc(r.coach)}</span>${stateText(r) ? `<span class="st ${r.mine ? '' : 'plain'}">${esc(stateText(r))}</span>` : ''}${capMeter(r)}
       ${rowActions(r)}</div>`;
   $('#pane').innerHTML = weekNav([], false) + (note ? `<p class="banner">${esc(note)}</p>` : '') +
     `<div class="week cal" style="--cols:${days.length}">${days.map((d) => { const k = iso(d), rows = tt.rows.filter((r) => r.day === k);

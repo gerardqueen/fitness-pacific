@@ -216,7 +216,7 @@ Deno.serve(async (req) => {
       const raw = await pages(`/api/v2/events?start_gte=${from}T00:00&start_lte=${to}T23:59&sort=start&status=active&expand=instructors&page_size=100`, 3);
       const events = raw.filter((e) => { const s = startOf(e); if (!s || cancelledOf(e) || e.is_appointment) return false; const d = londonDay(s); return d >= from && d <= to; })
         .map((e) => { const s = startOf(e), cap = capOf(e), bk = bookedOf(e);
-          return { day: londonDay(s), time: londonTime(s), end: e.ends_at ? londonTime(e.ends_at) : null, name: nameOf(e), coach: coachOf(e), spaces: cap != null && bk != null ? Math.max(0, cap - bk) : null, waiting: num(e.waiting_count), url: classUrl(e) }; })
+          return { day: londonDay(s), time: londonTime(s), end: e.ends_at ? londonTime(e.ends_at) : null, name: nameOf(e), coach: coachOf(e), capacity: cap, spaces: cap != null && bk != null ? Math.max(0, cap - bk) : null, waiting: num(e.waiting_count), url: classUrl(e) }; })
         .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
       return new Response(JSON.stringify({ ok: true, events }), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' } });
     } catch (e) { return json({ ok: false, error: (e as Error).message }); }

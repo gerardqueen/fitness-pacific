@@ -369,3 +369,8 @@ To switch it on (SQL `017_teamup_connect.sql` already run):
    that application (paste them in yourself; never in chat, email or the repo).
 3. The Account tab then shows "TeamUp account · Connect TeamUp". Test: connect, join a full class's
    waitlist, check it in TeamUp, leave it.
+
+**Class counts (18 Dec):** every TeamUp class shows how full it is, "6 / 14" with a bar, in the members
+area (list and week view) and on the homepage schedule: green, amber at 3 or fewer left, red when full
+with how many are waiting. The homepage needs `capacity` in `public_timetable` (in the repo's function;
+until it is deployed the homepage shows only "x left" when nearly full and "Full").

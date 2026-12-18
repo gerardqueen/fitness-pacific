@@ -677,3 +677,22 @@ a.slot.live:hover,a.slot.live:focus-visible{border-color:var(--chalk);transform:
 .fb-msg p{margin:2px 0 0;white-space:pre-wrap;color:var(--text)}
 .fb-row.done{opacity:.8}
 .btn.wl{border-color:#6aa9ff;color:#6aa9ff;white-space:nowrap}
+/* How full a class is: "6 / 14" and a bar. Amber when 3 or fewer left, red when full. */
+.cap{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--mute);min-width:0}
+.cap-n{font:600 15px/1 var(--cond);letter-spacing:.5px;color:var(--text,#f4f4f5);white-space:nowrap;font-variant-numeric:tabular-nums}
+.cap-n b{font-size:17px;color:#fff}
+.cap-bar{flex:1 1 60px;max-width:140px;height:6px;border-radius:99px;background:#2a2b2e;overflow:hidden}
+.cap-bar i{display:block;height:100%;border-radius:inherit;background:#3fb27f}
+.cap-l{white-space:nowrap}
+.cap.low .cap-bar i{background:#f0a020}.cap.low .cap-l{color:#f0a020}
+.cap.full .cap-bar i{background:#e5484d}.cap.full .cap-l{color:#ff8a8d;font-weight:600}
+.slot .cap{margin-top:4px}
+.slot .cap-bar{max-width:none}
+.cal .slot .cap{flex-wrap:wrap;gap:4px 8px}
+/* The meter sits inside class rows, whose spans and bold text are block, clipped lines: undo that here. */
+.rw .txt .cap span,.rw .txt .cap b{display:inline;overflow:visible;text-overflow:clip;font-size:inherit;color:inherit}
+.rw .txt .cap .cap-n{font:600 15px/1 var(--cond);color:var(--text)}
+.rw .txt .cap .cap-n b{font-size:17px;color:#fff}
+.rw .txt .cap .cap-bar{display:block;flex:1 1 50px;min-width:40px}
+.rw .txt .cap .cap-l{font-size:13px;color:var(--mute)}
+.rw .txt .cap.low .cap-l{color:#f0a020}.rw .txt .cap.full .cap-l{color:#ff8a8d;font-weight:600}

@@ -55,10 +55,14 @@ function drawWeek() {
       const rows = LIVE[d] || [], date = LIVE.dates[d];
       const when = date ? new Date(date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
       return `<div class="day ${d === DAY ? 'sel' : ''}"><h3>${DAYS[d - 1]}${when ? ` <small>${esc(when)}</small>` : ''}</h3>${rows.length ? rows.map((c) => {
-        const left = c.spaces == null ? '' : c.spaces === 0 ? (c.waiting ? `Full · ${c.waiting} waiting` : 'Full · waitlist') : c.spaces <= 3 ? `${c.spaces} left` : '';
         const href = isTeamup(c.url) ? c.url : TEAMUP_HOME;
-        return `<a class="slot live" href="${esc(href)}" target="_blank" rel="noopener" aria-label="Book ${esc(c.name)} at ${t12(c.time)} on TeamUp">
-          <span class="t">${t12(c.time)}</span><span class="n">${esc(c.name)}${left ? ` <em class="${c.spaces === 0 ? 'full' : ''}">${esc(left)}</em>` : ''}</span><span class="c">${esc(c.coach || '')}</span></a>`;
+        // How full it is, from TeamUp: "6 / 14" with a bar; amber when 3 or fewer left, red when full.
+        const cap = c.capacity, bk = cap != null && c.spaces != null ? Math.max(0, cap - c.spaces) : null;
+        const meter = cap && bk != null ? `<span class="cap ${c.spaces === 0 ? 'full' : c.spaces <= 3 ? 'low' : ''}"><span class="cap-n"><b>${bk}</b> / ${cap}</span><span class="cap-bar" aria-hidden="true"><i style="width:${Math.round((bk / cap) * 100)}%"></i></span><span class="cap-l">${c.spaces === 0 ? (c.waiting ? `Full · ${c.waiting} waiting` : 'Full') : `${c.spaces} left`}</span></span>`
+          : c.spaces === 0 ? `<span class="cap full"><span class="cap-l">${c.waiting ? `Full · ${c.waiting} waiting` : 'Full'}</span></span>`
+          : c.spaces != null && c.spaces <= 3 ? `<span class="cap low"><span class="cap-l">${c.spaces} left</span></span>` : '';
+        return `<a class="slot live" href="${esc(href)}" target="_blank" rel="noopener" aria-label="Book ${esc(c.name)} at ${t12(c.time)} on TeamUp${bk != null && cap ? `, ${bk} of ${cap} places taken` : ''}">
+          <span class="t">${t12(c.time)}</span><span class="n">${esc(c.name)}</span><span class="c">${esc(c.coach || '')}</span>${meter}</a>`;
       }).join('') : '<p class="rest">No classes</p>'}</div>`;
     }
     const rows = SITE.classes.filter((c) => c.day === d);
