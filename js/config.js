@@ -9,7 +9,7 @@ export const SUPABASE_ANON_KEY = 'sb_publishable_FOVoJOnhYgprUMoNnmK4Ww_jqDBpDZG
 // database. The admin page opens without a login and changes stay in that browser only.
 // Emailed links (confirm sign-up, reset password) can't open inside the app, so they land on
 // the members page on the website.
-export const WEB_APP_URL = 'https://gerardqueen.github.io/fitness-pacific/app.html';
+export const WEB_APP_URL = 'https://fitnesspacific.co.uk/app.html';
 // The website's own pages (privacy, terms) by full address, so links work inside the iPhone app too.
 export const SITE_PAGE = (page) => WEB_APP_URL.replace(/app\.html.*$/, page);
 
@@ -22,3 +22,8 @@ export const STANDALONE = typeof window !== 'undefined' && (window.navigator.sta
 export const APP = NATIVE || STANDALONE || new URLSearchParams(location.search).has('app');
 
 export const DEMO = !SUPABASE_URL || new URLSearchParams(location.search).has('demo');
+
+// Apple Health (steps, active calories, workouts) only works in the App Store app, and members use the
+// website, so it's switched off everywhere: no Activity panel, no step targets, no Steps on the dashboard.
+// Set to true if the iPhone app is ever published (the code and database for it are all still there).
+export const ACTIVITY = false;

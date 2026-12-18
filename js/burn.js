@@ -6,6 +6,7 @@
 //             then per client: set targets, see what they ate, and write their meal plan.
 // Steps, active calories and workouts come from Apple Health in the iPhone app (js/health.js).
 // Who can see what is enforced by the database (supabase/005_burn_nutrition.sql and 006_activity.sql), not just here.
+import { ACTIVITY } from './config.js';
 import * as db from './portal.js';
 import * as food from './food.js';
 import * as health from './health.js';
@@ -46,7 +47,7 @@ function consentCard() {
     <ul class="plain">
       <li>the food and water you log, and the calorie and macro targets and meal plans your coach sets</li>
       <li>your weight, and the skinfold (caliper) tests your coach takes at the start and end, with your age and sex, to work out body fat</li>
-      <li>if you use the iPhone app and switch it on, your daily steps, active calories and workouts from Apple Health</li>
+      ${ACTIVITY ? '<li>if you use the iPhone app and switch it on, your daily steps, active calories and workouts from Apple Health</li>' : ''}
     </ul>
     <p>Only you and Fitness Pacific's coaches and admins can see it. It's never shared with other members or used for advertising. You can stop at any time by asking a coach, and you can delete your account and everything in it from the Account tab. <a href="${SITE_PAGE('privacy.html')}" target="_blank" rel="noopener">Privacy policy</a></p>
     <p class="hint">The Burn gives general nutrition coaching, not medical advice. If you have a medical condition, are pregnant, or have had problems with eating, check with your GP first.</p>
@@ -102,7 +103,7 @@ export async function foodTab() {
     ${glasses == null ? '' : `<section class="panel water" id="water"><div class="mhead"><h3>Water</h3><span id="wn">${glasses} of 8 glasses</span></div>
       <div class="glasses">${[...Array(8)].map((_, i) => `<button type="button" class="glass${i < glasses ? ' on' : ''}" data-glass="${i + 1}" aria-label="${i + 1} glass${i ? 'es' : ''}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 3h13l-1.7 17.3a1 1 0 0 1-1 .7H8.2a1 1 0 0 1-1-.7z"/></svg></button>`).join('')}</div>
       <p class="hint" style="margin:0">Tap a glass each time you have one (about 250 ml). Tap the last one again to take it off.</p></section>`}
-    ${activityPanel(t, acts, wMon, isToday)}
+    ${ACTIVITY ? activityPanel(t, acts, wMon, isToday) : ''}
     <section class="panel prog" id="prog" aria-live="polite"></section>
     ${plans.length ? `<section class="panel plan"><h3 class="grp" style="margin-top:0">Your plan${isToday ? ' for today' : ''}</h3>
       ${MEALS.filter(([k]) => plans.some((p) => p.meal === k)).map(([k, l]) => `<div class="pmeal"><span class="lab">${l}</span>
@@ -381,7 +382,7 @@ function rate(row, cfg, days) {
   const dg = Math.round(cfg.days_green * days / 7), da = Math.round(cfg.days_amber * days / 7);
   c.days = row.days_logged >= dg ? 'g' : row.days_logged >= da ? 'a' : 'r';
   // Steps: average over the week's finished days that synced, against the daily target.
-  if (!row.steps_target || row.avg_steps == null) c.steps = 'n';
+  if (!ACTIVITY || !row.steps_target || row.avg_steps == null) c.steps = 'n';
   else { const pct = row.avg_steps / row.steps_target * 100; c.steps = pct >= (cfg.steps_green ?? 100) ? 'g' : pct >= (cfg.steps_amber ?? 75) ? 'a' : 'r'; }
   if (!row.sessions_set) c.sessions = 'n';
   else { const pct = row.sessions_done / row.sessions_set * 100; c.sessions = pct >= cfg.sessions_green ? 'g' : pct >= cfg.sessions_amber ? 'a' : 'r'; }
@@ -403,7 +404,7 @@ export async function burnTab() {
   const count = (l) => rated.filter((x) => x.c.all === l).length;
   const isAdmin = H.me().role === 'admin';
   $('#pane').innerHTML = `
-    <p class="hint" style="margin-bottom:14px">Everyone on The Burn, worst first, for the week of ${esc(dayLabel(parseDay(BWEEK)))}${thisWeek ? ` (${nDays} day${nDays > 1 ? 's' : ''} in so far)` : ''}. The calories colour compares their average on the days they logged with their daily target. Steps come from Apple Health in the iPhone app and only count finished days. Tap a client to set targets, see their food and write their meal plan.</p>
+    <p class="hint" style="margin-bottom:14px">Everyone on The Burn, worst first, for the week of ${esc(dayLabel(parseDay(BWEEK)))}${thisWeek ? ` (${nDays} day${nDays > 1 ? 's' : ''} in so far)` : ''}. The calories colour compares their average on the days they logged with their daily target.${ACTIVITY ? ' Steps come from Apple Health in the iPhone app and only count finished days.' : ''} Tap a client to set targets, see their food and write their meal plan.</p>
     <div class="formrow" style="justify-content:space-between;margin-bottom:14px">
       <div class="formrow"><button class="ib" data-w="-7" aria-label="Previous week">‹ Earlier</button><button class="ib" data-w="7" ${thisWeek ? 'disabled' : ''}>Later ›</button>${thisWeek ? '' : '<button class="ib" data-w="0">This week</button>'}</div>
       <div class="legend">${dot('r')} ${count('r')} need attention ${dot('a')} ${count('a')} keep an eye ${dot('g')} ${count('g')} on track</div>
@@ -411,17 +412,17 @@ export async function burnTab() {
     ${rated.length ? `<div class="bgrid">${rated.map(({ r, c }) => `<button type="button" class="bcard lvl-${c.all}" data-u="${esc(r.user_id)}">
       <div class="bhead"><span class="bname">${dot(c.all)}<b>${esc(r.name || r.email)}</b></span><small>${consents && !consents[r.user_id] ? 'hasn\'t agreed to the health data terms yet' : r.last_logged ? `last logged ${esc(dayLabel(parseDay(r.last_logged)))}` : 'nothing logged yet'}</small></div>
       ${r.weight_now != null || r.bf_start != null ? `<p class="bcline">${r.weight_now != null ? `<span>Weight <b>${kg(r.weight_now)}</b>${r.weight_start != null && r.weight_start !== r.weight_now ? ` <em class="${r.weight_now < r.weight_start ? 'down' : 'up'}">${r.weight_now < r.weight_start ? '−' : '+'}${kg(Math.abs(r.weight_now - r.weight_start))}</em>` : ''}</span>` : ''}${r.bf_start != null ? `<span>Body fat <b>${r.bf_start}%</b>${r.bf_end != null ? ` → <b>${r.bf_end}%</b> <em class="${r.bf_end < r.bf_start ? 'down' : 'up'}">${r.bf_end < r.bf_start ? '−' : '+'}${Math.abs(Math.round((r.bf_end - r.bf_start) * 10) / 10)} pts</em>` : ' at the start'}</span>` : ''}</p>` : ''}
-      <div class="bstats">
+      <div class="bstats${ACTIVITY ? '' : ' four'}">
         <div class="bst ${c.kcal}"><span>Calories</span><b>${r.avg_kcal != null ? kc(r.avg_kcal) : '–'}</b><small>${(() => { const kt = r.kcal_target ?? (r.kcal_week ? Math.round(r.kcal_week / 7) : null); return kt ? `a day, target ${kc(kt)}${r.avg_kcal != null ? ` (${r.avg_kcal >= kt ? '+' : ''}${Math.round((r.avg_kcal - kt) / kt * 100)}%)` : ''}` : 'no target set'; })()}</small></div>
         <div class="bst ${c.protein}"><span>Protein</span><b>${r.avg_protein != null ? r0(r.avg_protein) + 'g' : '–'}</b><small>${r.protein_target ? `target ${r.protein_target}g${r.avg_protein != null ? ` · ${Math.round(r.avg_protein / r.protein_target * 100)}%` : ''}` : 'no target set'}</small></div>
         <div class="bst ${c.days}"><span>Food logged</span><b>${r.days_logged}/${nDays}</b><small>days</small></div>
-        <div class="bst ${c.steps}"><span>Steps</span><b>${r.avg_steps != null ? kc(r.avg_steps) : '–'}</b><small>${r.avg_steps != null ? `a day${r.steps_target ? ` · ${Math.round(r.avg_steps / r.steps_target * 100)}% of ${kc(r.steps_target)}` : ''}` : r.last_synced ? 'no full days yet' : 'Health not connected'}</small></div>
+        ${ACTIVITY ? `<div class="bst ${c.steps}"><span>Steps</span><b>${r.avg_steps != null ? kc(r.avg_steps) : '–'}</b><small>${r.avg_steps != null ? `a day${r.steps_target ? ` · ${Math.round(r.avg_steps / r.steps_target * 100)}% of ${kc(r.steps_target)}` : ''}` : r.last_synced ? 'no full days yet' : 'Health not connected'}</small></div>` : ''}
         <div class="bst ${c.sessions}"><span>Sessions</span><b>${r.sessions_set ? `${r.sessions_done}/${r.sessions_set}` : '–'}</b><small>${r.sessions_set ? 'scores logged' : 'none tracked'}</small></div>
       </div></button>`).join('')}</div>`
     : '<p class="hint">Nobody is on a nutrition programme yet. Admins add people under Programmes → The Burn → Who is on it.</p>'}
     <details class="panel cfg" ${SHOWCFG ? 'open' : ''}><summary>How the colours work${isAdmin ? ' (change them)' : ''}</summary>
       <form id="cfg" novalidate><div class="cfgrid">
-        ${[['kcal', 'Calories: average a day within this % of the daily target', '%'], ['protein', 'Protein: average at least this % of the daily target', '%'], ['days', 'Food logged: days out of 7 (scaled for a week in progress)', 'days'], ['steps', 'Steps: average a day (finished days) at least this % of the step target', '%'], ['sessions', 'Sessions: % of tracked Burn sessions with a score', '%']].map(([k, l, u]) => `
+        ${[['kcal', 'Calories: average a day within this % of the daily target', '%'], ['protein', 'Protein: average at least this % of the daily target', '%'], ['days', 'Food logged: days out of 7 (scaled for a week in progress)', 'days'], ...(ACTIVITY ? [['steps', 'Steps: average a day (finished days) at least this % of the step target', '%']] : []), ['sessions', 'Sessions: % of tracked Burn sessions with a score', '%']].map(([k, l, u]) => `
           <div class="cfrow"><span>${l}</span><label>${dot('g')}<input id="cf-${k}g" inputmode="numeric" value="${cfg[k + '_green'] ?? ''}" ${isAdmin ? '' : 'disabled'}> ${u}</label><label>${dot('a')}<input id="cf-${k}a" inputmode="numeric" value="${cfg[k + '_amber'] ?? ''}" ${isAdmin ? '' : 'disabled'}> ${u}</label></div>`).join('')}
       </div><p class="hint">Anything worse than amber is red. A client with no targets set shows amber until you set them.</p>
       ${isAdmin ? '<button class="btn sm">Save colours</button>' : ''}</form></details>`;
@@ -433,7 +434,7 @@ export async function burnTab() {
   $('#cfg').onsubmit = async (e) => {
     e.preventDefault(); if (!isAdmin) return;
     const v = (id) => parseInt($('#cf-' + id).value, 10), next = {};
-    for (const k of ['kcal', 'protein', 'days', 'steps', 'sessions']) { next[k + '_green'] = v(k + 'g'); next[k + '_amber'] = v(k + 'a'); }
+    for (const k of ['kcal', 'protein', 'days', ...(ACTIVITY ? ['steps'] : []), 'sessions']) { next[k + '_green'] = v(k + 'g'); next[k + '_amber'] = v(k + 'a'); }
     if (Object.values(next).some((x) => !Number.isFinite(x) || x < 0 || x > 100)) return H.flash('Use whole numbers from 0 to 100.');
     if (next.kcal_green > next.kcal_amber || next.protein_green < next.protein_amber || next.days_green < next.days_amber || next.steps_green < next.steps_amber || next.sessions_green < next.sessions_amber || next.days_green > 7) return H.flash('Green has to be stricter than amber (and days can be at most 7).');
     try { await db.saveBurnConfig(next); H.flash('Colours saved.'); burnTab(); } catch (ex) { H.flash(H.nice(ex.message)); }
@@ -456,21 +457,21 @@ async function clientView() {
     <h2 class="cname">${esc(c.name || c.email)}</h2>
     <div class="split">
       <form class="panel" id="tg" novalidate><h3 class="grp" style="margin-top:0">Targets</h3>
-        ${t ? `<p class="hint">This week: <b>${kc(kcalOf(t))} kcal a day</b> · P ${t.protein}g · C ${t.carbs}g · F ${t.fat}g a day${t.steps ? ` · ${kc(t.steps)} steps a day` : ''}, since the week of ${esc(dayLabel(parseDay(t.starts_on)))}.</p>` : '<p class="hint">No targets yet. They see "Your coach hasn\'t set your targets yet" until you do.</p>'}
+        ${t ? `<p class="hint">This week: <b>${kc(kcalOf(t))} kcal a day</b> · P ${t.protein}g · C ${t.carbs}g · F ${t.fat}g a day${ACTIVITY && t.steps ? ` · ${kc(t.steps)} steps a day` : ''}, since the week of ${esc(dayLabel(parseDay(t.starts_on)))}.</p>` : '<p class="hint">No targets yet. They see "Your coach hasn\'t set your targets yet" until you do.</p>'}
         <div class="four">${[['kcal', 'Calories a day'], ['protein', 'Protein g a day'], ['carbs', 'Carbs g a day'], ['fat', 'Fat g a day']].map(([k, l]) => `<div class="field"><label for="tg-${k}">${l}</label><input id="tg-${k}" inputmode="numeric" value="${t ? (k === 'kcal' ? kcalOf(t) : t[k]) : ''}"></div>`).join('')}</div>
         <p class="hint" id="tg-calc"></p>
-        <div class="two"><div class="field"><label for="tg-steps">Steps a day (optional)</label><input id="tg-steps" inputmode="numeric" value="${t?.steps ?? ''}" placeholder="10000"></div><div class="field"><label for="tg-from">Starting the week of</label><select id="tg-from">${[0, 1, 2, 3].map((n) => { const d = iso(addDays(monday(), n * 7)); return `<option value="${d}">${n === 0 ? 'This week' : n === 1 ? 'Next week' : 'Week'} (${esc(dayLabel(parseDay(d)))})</option>`; }).join('')}</select></div></div>
+        <div class="two">${ACTIVITY ? `<div class="field"><label for="tg-steps">Steps a day (optional)</label><input id="tg-steps" inputmode="numeric" value="${t?.steps ?? ''}" placeholder="10000"></div>` : ''}<div class="field"><label for="tg-from">Starting the week of</label><select id="tg-from">${[0, 1, 2, 3].map((n) => { const d = iso(addDays(monday(), n * 7)); return `<option value="${d}">${n === 0 ? 'This week' : n === 1 ? 'Next week' : 'Week'} (${esc(dayLabel(parseDay(d)))})</option>`; }).join('')}</select></div></div>
           <div class="field"><label for="tg-note">Note for them (optional)</label><input id="tg-note" maxlength="300" value="${esc(t?.note || '')}" placeholder="Hit protein first"></div>
         <div class="formrow"><button class="btn sm">Save targets</button><button class="ib" type="button" id="tg-fill">Set calories from macros</button></div>
-        ${tg.length ? `<details><summary class="hint">All targets (${tg.length})</summary>${tg.map((x) => `<div class="rw" data-t="${esc(x.id)}"><div class="txt"><b>${kc(kcalOf(x))} kcal · P ${x.protein} · C ${x.carbs} · F ${x.fat}${x.steps ? ` · ${kc(x.steps)} steps` : ''}</b><span>from the week of ${esc(dayLabel(parseDay(x.starts_on)))}</span></div><div class="acts"><button class="ib" data-delt>Delete</button></div></div>`).join('')}</details>` : ''}
+        ${tg.length ? `<details><summary class="hint">All targets (${tg.length})</summary>${tg.map((x) => `<div class="rw" data-t="${esc(x.id)}"><div class="txt"><b>${kc(kcalOf(x))} kcal · P ${x.protein} · C ${x.carbs} · F ${x.fat}${ACTIVITY && x.steps ? ` · ${kc(x.steps)} steps` : ''}</b><span>from the week of ${esc(dayLabel(parseDay(x.starts_on)))}</span></div><div class="acts"><button class="ib" data-delt>Delete</button></div></div>`).join('')}</details>` : ''}
       </form>
       <section class="panel"><div class="formrow" style="justify-content:space-between"><h3 class="grp" style="margin:0">Week of ${esc(dayLabel(parseDay(CWEEK)))}</h3>
           <span class="formrow"><button class="ib" data-cw="-7" aria-label="Previous week">‹</button><button class="ib" data-cw="7" aria-label="Next week" ${CWEEK >= iso(monday()) ? 'disabled' : ''}>›</button></span></div>
         ${(() => { const n = new Set(logs.map((l) => l.day)).size; return `<p class="wktot">${dot(wkLvl)}${n ? `<b>${kc(wkTot.kcal / n)}</b> kcal a day on average${tw ? ` against ${kc(kcalOf(tw))}` : ''} · ${n} day${n > 1 ? 's' : ''} logged` : 'Nothing logged this week'}</p>`; })()}
-        ${(() => { const fin = acts.filter((a) => a.day < todayIso()), avg = fin.length ? Math.round(fin.reduce((a, b) => a + b.steps, 0) / fin.length) : null, ts = tw?.steps;
+        ${ACTIVITY ? (() => { const fin = acts.filter((a) => a.day < todayIso()), avg = fin.length ? Math.round(fin.reduce((a, b) => a + b.steps, 0) / fin.length) : null, ts = tw?.steps;
           const lvl = !ts || avg == null ? 'n' : avg / ts * 100 >= (CFG?.steps_green ?? 100) ? 'g' : avg / ts * 100 >= (CFG?.steps_amber ?? 75) ? 'a' : 'r';
-          return `<p class="wktot steps">${dot(lvl)}${avg != null ? `<b>${kc(avg)}</b> steps a day${ts ? ` against ${kc(ts)}` : ''} · ${kc(fin.reduce((a, b) => a + b.active_kcal, 0))} active kcal · ${fin.reduce((a, b) => a + b.workouts, 0)} workouts` : acts.length ? 'Steps: only today so far' : 'No steps synced from Apple Health this week'}</p>`; })()}
-        ${days.slice().reverse().map((d) => { const rows = logs.filter((l) => l.day === d), tot = sum(rows), td = tw; const pOk = td && rows.length ? (tot.protein >= td.protein * (CFG?.protein_green ?? 90) / 100 ? 'g' : tot.protein >= td.protein * (CFG?.protein_amber ?? 75) / 100 ? 'a' : 'r') : 'n'; return `<details class="fday"><summary>${dot(d === todayIso() ? 'n' : pOk, d === todayIso() ? 'Today is not over yet' : rows.length ? 'Protein: ' + LEVEL[pOk] : 'Nothing logged')}<b>${esc(d === todayIso() ? 'Today (so far)' : dayLabel(parseDay(d)))}</b><span>${rows.length ? `${kc(tot.kcal)}${td ? `/${kc(kcalOf(td))}` : ''} kcal · P ${r0(tot.protein)}${td ? `/${td.protein}` : ''}g` : 'nothing logged'}${(() => { const a = acts.find((x) => x.day === d); return a ? ` · ${kc(a.steps)} steps` : ''; })()}${(() => { const w = wat.find((x) => x.day === d); return w?.glasses ? ` · ${w.glasses} glass${w.glasses > 1 ? 'es' : ''} of water` : ''; })()}</span></summary>
+          return `<p class="wktot steps">${dot(lvl)}${avg != null ? `<b>${kc(avg)}</b> steps a day${ts ? ` against ${kc(ts)}` : ''} · ${kc(fin.reduce((a, b) => a + b.active_kcal, 0))} active kcal · ${fin.reduce((a, b) => a + b.workouts, 0)} workouts` : acts.length ? 'Steps: only today so far' : 'No steps synced from Apple Health this week'}</p>`; })() : ''}
+        ${days.slice().reverse().map((d) => { const rows = logs.filter((l) => l.day === d), tot = sum(rows), td = tw; const pOk = td && rows.length ? (tot.protein >= td.protein * (CFG?.protein_green ?? 90) / 100 ? 'g' : tot.protein >= td.protein * (CFG?.protein_amber ?? 75) / 100 ? 'a' : 'r') : 'n'; return `<details class="fday"><summary>${dot(d === todayIso() ? 'n' : pOk, d === todayIso() ? 'Today is not over yet' : rows.length ? 'Protein: ' + LEVEL[pOk] : 'Nothing logged')}<b>${esc(d === todayIso() ? 'Today (so far)' : dayLabel(parseDay(d)))}</b><span>${rows.length ? `${kc(tot.kcal)}${td ? `/${kc(kcalOf(td))}` : ''} kcal · P ${r0(tot.protein)}${td ? `/${td.protein}` : ''}g` : 'nothing logged'}${(() => { const a = ACTIVITY && acts.find((x) => x.day === d); return a ? ` · ${kc(a.steps)} steps` : ''; })()}${(() => { const w = wat.find((x) => x.day === d); return w?.glasses ? ` · ${w.glasses} glass${w.glasses > 1 ? 'es' : ''} of water` : ''; })()}</span></summary>
           ${rows.length ? MEALS.filter(([k]) => rows.some((r) => r.meal === k)).map(([k, l]) => `<div class="fdm"><span class="lab">${l}</span>${rows.filter((r) => r.meal === k).map((r) => `<div class="fdi"><span>${esc(r.name)}${r.grams ? ` (${g(r.grams)})` : ''}</span><small>${macroLine(r)}</small></div>`).join('')}</div>`).join('') : ''}</details>`; }).join('')}
       </section>
     </div>
@@ -506,7 +507,7 @@ async function clientView() {
   $('#tg-fill').onclick = () => { const k = calc(); if (k) { $('#tg-kcal').value = k; calc(); } };
   $('#tg').onsubmit = async (e) => {
     e.preventDefault(); const v = (k) => parseInt($('#tg-' + k).value, 10);
-    const stepsIn = $('#tg-steps').value.replace(/[,\s]/g, '');
+    const stepsIn = ACTIVITY ? $('#tg-steps').value.replace(/[,\s]/g, '') : '';
     const row = { user_id: u, starts_on: $('#tg-from').value, kcal: v('kcal'), protein: v('protein'), carbs: v('carbs'), fat: v('fat'), steps: stepsIn ? parseInt(stepsIn, 10) : null, note: $('#tg-note').value.trim() || null };
     if (row.steps != null && !(row.steps >= 1000 && row.steps <= 50000)) return H.flash('Steps a day need to be between 1,000 and 50,000, or leave it empty.');
     if (!(row.kcal >= 800 && row.kcal <= 6000)) return H.flash('Calories a day need to be between 800 and 6,000.');

@@ -610,3 +610,6 @@ details.del>summary{cursor:pointer;color:var(--stop);font-weight:600}
 details.del p{margin:10px 0}
 @media (max-width:440px){.head-in{gap:8px}.head-in .brand span{font-size:15px}.menu-btn{padding:8px 9px;font-size:13px}.members-login{padding:8px 9px;font-size:13px;letter-spacing:.8px}}
 @media (max-width:440px){.head-in .brand small{display:none}}
+
+.bstats.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:520px){.bstats.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
