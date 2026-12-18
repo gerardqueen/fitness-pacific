@@ -1,6 +1,6 @@
 // Public landing page: draws the timetable, coaches, memberships and programming from the
 // database (or the built-in content), and sends the enquiry form.
-import { loadSite, sendEnquiry } from './data.js';
+import { loadSite, sendEnquiry, loadInstagram } from './data.js';
 import { DAYS } from './defaults.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -96,6 +96,27 @@ function drawContact() {
     .filter(([k]) => safeUrl(s[k])).map(([k, l]) => `<a class="btn ghost sm" href="${esc(s[k])}" target="_blank" rel="noopener">${l}</a>`).join('');
 }
 
+// ---------- Instagram strip ----------
+// The gym's latest posts and reels, rolling slowly sideways. It stops while someone hovers, focuses or
+// touches it (so it can be swiped), and doesn't move at all for people who've asked for less motion.
+async function drawInstagram() {
+  const { username, posts } = await loadInstagram();
+  const sec = $('#insta');
+  if (posts.length < 3) { sec.hidden = true; return; }
+  const follow = $('#insta-follow'), link = safeUrl(SITE?.settings.instagram) || (username ? `https://www.instagram.com/${encodeURIComponent(username)}/` : '');
+  follow.hidden = !link; if (link) { follow.href = link; follow.textContent = username ? `Follow @${username}` : 'Follow us'; }
+  const tile = (p, copy) => `<li${copy ? ' aria-hidden="true"' : ''}><a href="${esc(p.link)}" target="_blank" rel="noopener"${copy ? ' tabindex="-1"' : ''}>
+    <img src="${esc(p.image)}" alt="${esc(p.caption || 'Instagram post')}" loading="lazy" referrerpolicy="no-referrer" onerror="this.closest('li').remove()">
+    ${p.type === 'video' ? '<span class="badge" aria-label="Reel">▶</span>' : p.type === 'album' ? '<span class="badge" aria-label="Several photos">❐</span>' : ''}</a></li>`;
+  // Two copies side by side make the loop seamless; the second copy is hidden from screen readers.
+  $('#insta-track').innerHTML = posts.map((p) => tile(p, false)).join('') + posts.map((p) => tile(p, true)).join('');
+  $('#insta-track').style.setProperty('--secs', `${posts.length * 6}s`);
+  sec.hidden = false;
+}
+const strip = $('#insta-strip');
+['pointerdown', 'focusin'].forEach((ev) => strip.addEventListener(ev, () => { clearTimeout(strip.t); strip.classList.add('held'); }));
+['pointerup', 'pointercancel', 'focusout'].forEach((ev) => strip.addEventListener(ev, () => { clearTimeout(strip.t); strip.t = setTimeout(() => strip.classList.remove('held'), 3000); }));
+
 // ---------- Enquiry form ----------
 $('#enq-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -131,4 +152,5 @@ try { const c = JSON.parse(localStorage.getItem(CACHE)); if (c?.settings && Arra
 loadSite().then((site) => {
   draw(site);
   if (site.source === 'live') { try { localStorage.setItem(CACHE, JSON.stringify(site)); } catch {} }
+  drawInstagram();
 });

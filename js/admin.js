@@ -294,7 +294,9 @@ async function siteTab() {
   $('#pane').innerHTML = `<form class="panel" id="site-form" novalidate style="max-width:760px">
     ${SITE_FIELDS.map(([g, fs]) => `<h3 class="grp">${g}</h3>${fs.map((f) => fieldHtml(f, s[f.k], [])).join('')}`).join('')}
     <div class="formrow"><button class="btn" type="submit" id="site-save">Save site details</button></div>
-    <p class="error" id="site-error" hidden role="alert"></p></form>`;
+    <p class="error" id="site-error" hidden role="alert"></p></form>
+    <section class="panel" id="ig-panel" style="max-width:760px;margin-top:22px"><h3 class="grp">Instagram feed</h3><p class="hint">Loading…</p></section>`;
+  instagramPanel();
   const form = $('#site-form'); wirePhoto(form, 'site');
   form.onsubmit = async (e) => {
     e.preventDefault();
@@ -313,6 +315,41 @@ async function siteTab() {
       await db.saveSettings(out);
       flash('Saved. The website is updated.'); await siteTab();
     } catch (ex) { err.textContent = nice(ex.message); err.hidden = false; btn.disabled = false; btn.textContent = 'Save site details'; }
+  };
+}
+
+// The rolling strip of the gym's latest Instagram posts on the homepage.
+async function instagramPanel() {
+  const box = $('#ig-panel'); if (!box) return;
+  const ago = (t) => { const m = Math.round((Date.now() - Date.parse(t)) / 60000); return !t ? 'not yet' : m < 2 ? 'just now' : m < 60 ? `${m} minutes ago` : m < 2880 ? `${Math.round(m / 60)} hours ago` : `${Math.round(m / 1440)} days ago`; };
+  let st;
+  try { st = await db.instagram('status'); } catch (e) { box.innerHTML = `<h3 class="grp">Instagram feed</h3><p class="error">${esc(nice(e.message))}</p>`; return; }
+  const form = (label) => `<div class="field"><label for="ig-token">${label}</label>
+      <input id="ig-token" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the token from the Meta app dashboard"></div>
+    <div class="formrow"><button class="btn" type="button" id="ig-connect">Connect Instagram</button></div>`;
+  box.innerHTML = `<h3 class="grp">Instagram feed</h3>${st.connected
+    ? `<p>Showing the latest posts from <b>@${esc(st.username)}</b> on the homepage (${st.count} right now, last checked ${ago(st.fetched_at)}).
+         ${st.count < 3 ? 'The strip appears once there are at least 3 posts.' : ''}</p>
+       ${st.error ? `<p class="error">Last check failed: ${esc(st.error)}. The site keeps showing the last posts it got. If the token has expired, paste a new one below.</p>` : ''}
+       <details style="margin-top:12px"><summary>Use a different token</summary>${form('New access token')}</details>
+       <div class="formrow"><button class="btn ghost sm" type="button" id="ig-off">Disconnect</button></div>`
+    : `<p class="hint">Shows the gym's latest Instagram posts and reels as a rolling strip on the homepage. The token comes from the
+         Meta app dashboard (Instagram → API setup with Instagram business login → Generate token, signed in as the gym's Instagram).
+         It's kept on the server, never shown on the site, and renewed automatically.</p>${form('Instagram access token')}`}
+    <p class="error" id="ig-error" hidden role="alert"></p>`;
+  const fail = (m) => { const e = $('#ig-error'); e.textContent = nice(m); e.hidden = false; };
+  const go = $('#ig-connect');
+  if (go) go.onclick = async () => {
+    const token = $('#ig-token').value.trim();
+    if (!token) return fail('Paste the access token first.');
+    go.disabled = true; go.textContent = 'Checking with Instagram…';
+    try { const r = await db.instagram('connect', { token }); flash(`Connected to @${r.username}. ${r.count} posts are on the homepage.`); await instagramPanel(); }
+    catch (e) { fail(e.message); go.disabled = false; go.textContent = 'Connect Instagram'; }
+  };
+  const off = $('#ig-off');
+  if (off) off.onclick = async () => {
+    if (!armed(off)) return;
+    try { await db.instagram('disconnect'); flash('Instagram disconnected. The strip is off the homepage.'); await instagramPanel(); } catch (e) { fail(e.message); }
   };
 }
 

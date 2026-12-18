@@ -613,3 +613,21 @@ details.del p{margin:10px 0}
 
 .bstats.four{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:520px){.bstats.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Instagram strip: rolls slowly sideways; held still on hover, focus or touch, and for reduced motion */
+.insta{overflow:hidden;padding:4px 0 6px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}
+.insta-track{display:flex;gap:14px;width:max-content;animation:insta-roll var(--secs,60s) linear infinite}
+.insta:hover .insta-track,.insta.held .insta-track{animation-play-state:paused}
+.insta-track li{flex:none;width:clamp(170px,22vw,250px);aspect-ratio:1}
+.insta-track a{position:relative;display:block;height:100%;border-radius:var(--r);overflow:hidden;background:var(--raise);border:1px solid var(--line)}
+.insta-track img{width:100%;height:100%;object-fit:cover;transition:transform .4s ease}
+.insta-track a:hover img,.insta-track a:focus-visible img{transform:scale(1.04)}
+.insta-track a:focus-visible{outline:3px solid var(--gold);outline-offset:-3px}
+.insta-track .badge{position:absolute;top:8px;right:8px;width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:13px;line-height:1}
+@keyframes insta-roll{to{transform:translateX(calc(-50% - 7px))}}
+@media (prefers-reduced-motion:reduce){
+  .insta{overflow-x:auto;-webkit-mask-image:none;mask-image:none;scroll-snap-type:x mandatory;padding-inline:20px}
+  .insta-track{animation:none}
+  .insta-track li[aria-hidden]{display:none}
+  .insta-track li{scroll-snap-align:start}
+}

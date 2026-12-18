@@ -248,6 +248,23 @@ Demo: `app.html?demo=member&app&teamup` shows the app with TeamUp simulated.
   tied to it; the photo is removed from storage first. Website admins can't delete themselves here.
 - All of this needs `supabase/012_privacy.sql`. Until it has been run, consent isn't asked for and nothing breaks.
 
+## Instagram strip on the homepage
+
+The homepage shows the gym's latest Instagram posts and reels as a slowly rolling strip ("Life at the gym",
+between Programming and the enquiry form). It stays hidden until Instagram is connected and there are at
+least 3 posts. It pauses on hover, focus or tap, and doesn't move for visitors who've asked for less motion.
+
+- **Function:** `supabase/functions/fp-instagram` (Verify JWT off, like the others). Table: `supabase/013_instagram.sql`.
+  The token lives in `fp_instagram`, which the browser can't read. Posts are re-read from Instagram at most
+  every 30 minutes, and the token (60 days) is renewed about once a week while the site is being visited.
+- **Connecting:** the gym's Instagram must be a Business or Creator account. Make a Meta app at
+  developers.facebook.com (type Business, add the Instagram product → "API setup with Instagram business
+  login"), add the gym's Instagram under "Generate access tokens" (in development mode it has to accept the
+  tester invite in Instagram first), click **Generate token** while signed in as the gym, and paste the token
+  on admin.html → Site details → **Instagram feed**.
+- If the site goes unvisited for 60 days the token runs out: the admin panel then shows the error, and a new
+  token is pasted the same way.
+
 ## Going live (website only, no app store)
 
 The plan is to launch on the website: members add the members page to their Home Screen. The iPhone app

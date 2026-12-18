@@ -59,6 +59,17 @@ export async function sendEnquiry(row) {
   fetch(`${SUPABASE_URL}/functions/v1/fp-enquiry-alert`, { method: 'POST', keepalive: true, headers: { ...H, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
 }
 
+/** The gym's latest Instagram posts for the homepage strip (empty until an admin connects Instagram). */
+export async function loadInstagram() {
+  if (DEMO) return { username: '', posts: [] };
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/fp-instagram`, { method: 'POST', headers: { ...H, 'Content-Type': 'application/json' }, body: '{"action":"feed"}', signal: ctl.signal });
+    const d = r.ok ? await r.json() : null;
+    return { username: d?.username || '', posts: Array.isArray(d?.posts) ? d.posts : [] };
+  } catch { return { username: '', posts: [] }; } finally { clearTimeout(timer); }
+}
+
 // ---------- Admin: sign-in ----------
 let _client;
 export async function client() {
@@ -220,4 +231,18 @@ export async function inviteAdmin(email) {
 export async function removeInvite(email) {
   if (DEMO) { const s = demoRead(); s.invites = (s.invites || []).filter((i) => i.email !== email); return demoWrite(s); }
   const c = await client(); must(await c.from('fp_admin_invites').delete().eq('email', email));
+}
+
+// ---------- Admin: Instagram feed ----------
+/** status | connect { token } | disconnect, run by the fp-instagram function for a signed-in admin. */
+export async function instagram(action, payload = {}) {
+  if (DEMO) return { ok: true, connected: false };
+  const c = await client();
+  const { data, error } = await c.functions.invoke('fp-instagram', { body: { action, ...payload } });
+  if (error) {
+    let msg = error.message; try { const b = await error.context?.json?.(); if (b?.error) msg = b.error; } catch { /* not JSON */ }
+    throw new Error(msg);
+  }
+  if (data && data.ok === false) throw new Error(data.error || 'Instagram could not be reached.');
+  return data;
 }
