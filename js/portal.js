@@ -341,6 +341,8 @@ function demoTeamup(action, p) {
   }
   if (action === 'roster') return { ok: true, people: demoPeople(p.event_id).map((n, i) => ({ attendance_id: 'a' + i, customer_id: 'c' + i, user_id: null, name: n, avatar_url: null, status: null, waitlist: false })) };
   if (action === 'mark') return { ok: true };
+  if (action === 'search') return { ok: true, customers: ['Jamie Ryan', 'Jamie Reid', 'Jamie-Lee Ross'].filter((n) => n.toLowerCase().includes(String(p.q).toLowerCase().split(' ')[0])).map((name, i) => ({ id: 'c' + (i + 10), name, email: name.toLowerCase().replace(/[^a-z]/g, '') + '@example.com' })) };
+  if (action === 'link' || action === 'unlink') { const x = s.portal.people.find((q) => q.user_id === p.user_id); if (x) Object.assign(x, action === 'link' ? { teamup_id: p.customer_id, teamup_plan: 'Three A Week Membership', teamup_status: 'active' } : { teamup_id: null, teamup_plan: null, teamup_status: 'not matched' }); dsave(s); return { ok: true, plan: action === 'link' ? 'Three A Week Membership' : null }; }
   if (action === 'book') { s.portal.tu.push(p.event_id); dsave(s); return { ok: true }; }
   if (action === 'cancel') { s.portal.tu = s.portal.tu.filter((x) => x !== p.event_id); dsave(s); return { ok: true }; }
   return { ok: false, error: 'Unknown action.' };
@@ -368,6 +370,11 @@ export async function cancelBooking(id) {
 export const liveTimetable = (from, to) => teamup('timetable', { from, to });
 export async function bookEvent(eventId) { const r = await teamup('book', { event_id: eventId }); if (!r.ok) throw new Error(r.error || 'TeamUp did not accept the booking.'); }
 export async function cancelEvent(eventId) { const r = await teamup('cancel', { event_id: eventId }); if (!r.ok) throw new Error(r.error || 'TeamUp did not cancel the booking.'); }
+
+// Admins: link a member to their TeamUp customer by hand (different or shared email).
+export async function teamupSearch(q) { const r = await teamup('search', { q }); if (!r.ok) throw new Error(r.error || 'TeamUp search did not work.'); return r.customers || []; }
+export async function teamupLink(userId, customerId) { const r = await teamup('link', { user_id: userId, customer_id: customerId }); if (!r.ok) throw new Error(r.error || 'TeamUp did not link them.'); return r; }
+export async function teamupUnlink(userId) { const r = await teamup('unlink', { user_id: userId }); if (!r.ok) throw new Error(r.error || 'Could not unlink them.'); }
 
 // ---------- Admin: people ----------
 export async function people() {

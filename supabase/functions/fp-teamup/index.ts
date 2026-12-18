@@ -21,6 +21,9 @@
 //   roster     → coaches: { event_id } who is booked into a class, with any account photo here
 //   mark       → coaches: { attendance_id, present } marks attendance in TeamUp (best effort; the
 //                register is also saved in fp_attendance either way)
+//   search     → admins: { q } TeamUp customers matching a name or email
+//   link       → admins: { user_id, customer_id } links a member to that TeamUp customer by hand
+//   unlink     → admins: { user_id } removes the link
 //   inspect    → admins only: raw samples of what TeamUp returns, to check the field mapping
 //
 // Checked against live TeamUp (18 Dec 2026): events filter with start_gte/start_lte (local time) and
@@ -134,19 +137,50 @@ Deno.serve(async (req) => {
       catch { return results(await tu(`/api/v2/customers/${encodeURIComponent(cid)}/memberships`)); }
     };
 
+    // The membership to show for a TeamUp customer: their live one, or failing that their latest.
+    const planFor = async (cid: string) => {
+      const ms = await memberships(cid);
+      const isLive = (m: any) => m.is_active === true || m.active === true || /^(active|current|ongoing)$/i.test(String(m.status ?? ''));
+      const live = ms.filter(isLive), plan = live[0] ?? ms[0];
+      const planName = plan ? String(first(plan.membership?.name, plan.membership_name, plan.name, plan.title, 'Membership')) : null;
+      return { has: live.length > 0, planName, status: live.length ? 'active' : ms.length ? (norm(plan?.status) || 'not active') : 'no membership' };
+    };
+
+    // Admins: link a member to their TeamUp customer by hand, for a different or shared email.
+    if (action === 'search' || action === 'link' || action === 'unlink') {
+      if (!isAdmin) return json({ ok: false, error: 'Admins only.' }, 403);
+      if (action === 'search') {
+        const q = String(body.q ?? '').trim().slice(0, 80);
+        if (q.length < 2) return json({ ok: true, customers: [] });
+        const found = results(await tu(`/api/v2/customers?query=${encodeURIComponent(q)}&page_size=15`));
+        return json({ ok: true, customers: found.map((c: any) => ({ id: String(c.id), name: personName(c) || 'Customer', email: String(c.email ?? '') })) });
+      }
+      const uid = String(body.user_id ?? '');
+      if (!/^[0-9a-f-]{36}$/i.test(uid)) return json({ ok: false, error: 'Missing member.' });
+      if (action === 'unlink') {
+        const { error } = await db.from('fp_profiles').update({ teamup_id: null, teamup_plan: null, teamup_status: 'not matched', teamup_checked_at: new Date().toISOString() }).eq('user_id', uid);
+        return json(error ? { ok: false, error: error.message } : { ok: true });
+      }
+      const cid = String(body.customer_id ?? '');
+      if (!isRef(cid)) return json({ ok: false, error: 'Missing TeamUp customer.' });
+      const { data: taken } = await db.from('fp_profiles').select('user_id, name, email').eq('teamup_id', cid).neq('user_id', uid).maybeSingle();
+      if (taken) return json({ ok: false, error: `That TeamUp customer is already linked to ${taken.name || taken.email}. Unlink them first.` });
+      const cust = await tu(`/api/v2/customers/${encodeURIComponent(cid)}`); // checks it exists
+      const p = await planFor(cid);
+      const { error } = await db.from('fp_profiles').update({ teamup_id: cid, teamup_plan: p.planName, teamup_status: p.status, teamup_checked_at: new Date().toISOString() }).eq('user_id', uid);
+      if (error) return json({ ok: false, error: error.message });
+      return json({ ok: true, name: personName(cust), plan: p.planName, active: p.has });
+    }
+
     if (action === 'sync') {
       const cid = await findCustomer();
       if (!cid) {
         await db.from('fp_profiles').update({ teamup_status: 'not matched', teamup_checked_at: new Date().toISOString() }).eq('user_id', user.id);
         return json({ linked: true, ok: true, active, message: 'We could not match this email to one TeamUp customer. Use the same email as your TeamUp account, or ask the gym to link you.' });
       }
-      const ms = await memberships(cid);
-      const isLive = (m: any) => m.is_active === true || m.active === true || /^(active|current|ongoing)$/i.test(String(m.status ?? ''));
-      const live = ms.filter(isLive), plan = live[0] ?? ms[0];
-      const planName = plan ? String(first(plan.membership?.name, plan.membership_name, plan.name, plan.title, 'Membership')) : null;
-      const has = live.length > 0;
+      const { has, planName, status } = await planFor(cid);
       await db.from('fp_profiles').update({
-        teamup_plan: planName, teamup_status: has ? 'active' : ms.length ? (norm(plan?.status) || 'not active') : 'no membership',
+        teamup_plan: planName, teamup_status: status,
         teamup_checked_at: new Date().toISOString(), // switching an account on is always done by a coach or admin, never automatically
       }).eq('user_id', user.id);
       return json({ linked: true, ok: true, active, message: has ? `Membership found: ${planName}.` : 'No active TeamUp membership was found for this email.' });

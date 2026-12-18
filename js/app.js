@@ -796,18 +796,57 @@ async function peopleTab() {
   rows.sort((a, b) => order[a.status] - order[b.status]);
   $('#pane').innerHTML = `<p class="hint" style="margin-bottom:16px">Everyone who has created an account. Switch people on, make someone a coach, pause an account, and choose who sees the selected-only programmes such as The Burn (you can also pick them on the Programmes tab). Website admins are managed under Website content → Admins.</p>
     <div class="rows">${rows.length ? rows.map((p) => `<div class="rw person ${p.status === 'blocked' ? 'off' : ''} ${p.status === 'pending' ? 'editing' : ''}" data-id="${esc(p.user_id)}">
-      <div class="txt"><b>${esc(p.name || p.email)}</b><span>${esc(p.email)}${p.teamup_plan ? ` · TeamUp: ${esc(p.teamup_plan)}` : ''}</span></div>
+      <div class="txt"><b>${esc(p.name || p.email)}</b><span>${esc(p.email)}${p.teamup_plan ? ` · TeamUp: ${esc(p.teamup_plan)}` : LINKED && !p.teamup_id ? ' · Not linked to TeamUp' : ''}</span></div>
       <div class="acts">
+        ${LINKED ? `<button class="ib" data-tu>${p.teamup_id ? 'TeamUp link' : 'Link to TeamUp'}</button>` : ''}
         <select data-role aria-label="Role"><option value="member" ${p.role === 'member' ? 'selected' : ''}>Member</option><option value="coach" ${p.role === 'coach' ? 'selected' : ''}>Coach</option></select>
         <select data-status aria-label="Status"><option value="pending" ${p.status === 'pending' ? 'selected' : ''}>Waiting</option><option value="active" ${p.status === 'active' ? 'selected' : ''}>Active</option><option value="blocked" ${p.status === 'blocked' ? 'selected' : ''}>Paused</option></select>
         ${sel.map((t) => `<label class="check sm"><input type="checkbox" data-track="${esc(t.id)}" ${p.tracks.includes(t.id) ? 'checked' : ''}> ${esc(t.name)}</label>`).join('')}
         <button class="ib" data-save>Save</button>${p.status === 'pending' ? '<button class="btn sm" data-activate>Switch on</button>' : ''}</div></div>`).join('')
       : '<p class="hint">Nobody has created an account yet. Send people to this page and ask them to choose "Create an account".</p>'}</div>`;
   $('.rows').onclick = async (e) => {
+    const tuBtn = e.target.closest('[data-tu]');
+    if (tuBtn) return linkTeamup(rows.find((p) => p.user_id === tuBtn.closest('.rw').dataset.id));
     const rw = e.target.closest('.rw'); if (!rw || !e.target.closest('[data-save],[data-activate]')) return;
     const status = e.target.closest('[data-activate]') ? 'active' : $('[data-status]', rw).value;
     try { await db.setPerson(rw.dataset.id, $('[data-role]', rw).value, status, $$('[data-track]:checked', rw).map((c) => c.dataset.track)); flash('Saved.'); peopleTab(); } catch (ex) { flash(nice(ex.message)); }
   };
+}
+
+// Link someone to their TeamUp customer by hand: search TeamUp by name or email, pick the right person.
+function linkTeamup(p) {
+  if (!p) return;
+  const who = p.name || p.email;
+  const body = burn.sheet('Link to TeamUp', `
+    <p class="hint" style="margin-bottom:12px">${p.teamup_id ? `<b>${esc(who)}</b> is linked to TeamUp${p.teamup_plan ? ` (${esc(p.teamup_plan)})` : ''}. Search to change it, or unlink them.` : `Find <b>${esc(who)}</b> in TeamUp. Use this when their email here doesn't match their TeamUp email, or a family shares one email.`}</p>
+    <div class="field"><label for="tu-q">Search TeamUp by name or email</label><input id="tu-q" value="${esc(p.name || p.email)}" autocomplete="off"></div>
+    <div class="formrow"><button class="btn sm" type="button" id="tu-go">Search</button>${p.teamup_id ? '<button class="btn ghost sm" type="button" id="tu-un">Unlink</button>' : ''}</div>
+    <div id="tu-res" style="margin-top:14px"></div>`);
+  const res = $('#tu-res', body);
+  const search = async () => {
+    const q = $('#tu-q', body).value.trim();
+    if (q.length < 2) { res.innerHTML = '<p class="hint">Type at least 2 letters.</p>'; return; }
+    res.innerHTML = '<p class="hint">Searching TeamUp…</p>';
+    try {
+      const list = await db.teamupSearch(q);
+      res.innerHTML = list.length ? `<div class="rows">${list.map((c) => `<div class="rw"><div class="txt"><b>${esc(c.name)}</b><span>${esc(c.email || 'No email in TeamUp')}</span></div>
+          <div class="acts">${String(c.id) === String(p.teamup_id) ? '<span class="pill fixed">Linked</span>' : `<button class="btn sm" type="button" data-link="${esc(c.id)}">Link</button>`}</div></div>`).join('')}</div>`
+        : '<p class="hint">Nobody in TeamUp matches that. Try their surname, or the email they use for TeamUp.</p>';
+    } catch (ex) { res.innerHTML = `<p class="error">${esc(nice(ex.message))}</p>`; }
+  };
+  $('#tu-go', body).onclick = search;
+  $('#tu-q', body).onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } };
+  res.onclick = async (e) => {
+    const b = e.target.closest('[data-link]'); if (!b) return;
+    b.disabled = true; b.textContent = 'Linking…';
+    try { const r = await db.teamupLink(p.user_id, b.dataset.link); burn.closeSheet(); flash(`${who} is linked to TeamUp${r.plan ? `: ${r.plan}` : ''}.`); peopleTab(); }
+    catch (ex) { b.disabled = false; b.textContent = 'Link'; flash(nice(ex.message)); }
+  };
+  $('#tu-un', body)?.addEventListener('click', async (e) => {
+    if (!armed(e.target)) return;
+    try { await db.teamupUnlink(p.user_id); burn.closeSheet(); flash(`${who} is no longer linked to TeamUp.`); peopleTab(); } catch (ex) { flash(nice(ex.message)); }
+  });
+  search();
 }
 
 // ---------- Programmes (admins) ----------
