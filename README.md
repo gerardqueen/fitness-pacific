@@ -258,7 +258,7 @@ see the status and any reply.
 
 Admins get a **Feedback** tab (website only, with a count of new reports): filter by open, stopping people,
 bugs, ideas or all; set the status (New, Looking at it, Planned, Fixed, Won't do) and a reply; view the
-screenshot; delete; and download everything as CSV. Each new report is emailed to Ged by `fp-feedback-alert`
+screenshot; delete; and download everything as CSV. Each new report is emailed to Geed by `fp-feedback-alert`
 (to `FP_FEEDBACK_TO`, or `FP_ALERT_TO` if that isn't set), with reply-to set to the member.
 
 Database: `supabase/014_feedback.sql` (who sent it is taken from their account, members only see their own,
@@ -279,6 +279,12 @@ least 3 posts. It pauses on hover, focus or tap, and doesn't move for visitors w
   login"), add the gym's Instagram under "Generate access tokens" (in development mode it has to accept the
   tester invite in Instagram first), click **Generate token** while signed in as the gym, and paste the token
   on admin.html → Site details → **Instagram feed**.
+- **Status (18 Dec 2026):** Meta app "Fitness Pacific website" (id 1206308825673025) is made under Geed's business
+  portfolio, with `instagram_business_basic` added and @fitnesspacific invited as an Instagram Tester (pending).
+  Still to do, in person with Quinny: accept the tester invite (instagram.com/accounts/manage_access → Tester
+  invites), then Use cases → Customize → API setup with Unified login → step 2 **Add account**, sign in as the gym,
+  copy the token and paste it on the admin page. New apps only get the Unified-login route, so check the token
+  works with `graph.instagram.com` the first time; if not, `fp-instagram` needs switching to the Facebook Graph host.
 - If the site goes unvisited for 60 days the token runs out: the admin panel then shows the error, and a new
   token is pasted the same way.
 

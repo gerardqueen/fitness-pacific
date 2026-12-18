@@ -722,7 +722,7 @@ export async function sendFeedback({ kind, area, severity, body, file, context }
     screenshot = path;
   }
   must(await c.from('fp_feedback').insert({ kind, area, severity: kind === 'bug' ? severity : null, body, screenshot, context }));
-  c.functions.invoke('fp-feedback-alert', { body: {} }).catch(() => {}); // emails Ged; never holds the member up
+  c.functions.invoke('fp-feedback-alert', { body: {} }).catch(() => {}); // emails Geed; never holds the member up
 }
 export async function myFeedback() {
   if (DEMO) return demoFeedback().feedback.filter((f) => f.user_id === 'me');

@@ -96,7 +96,7 @@ export async function adminTab() {
   const count = (fn) => rows.filter(fn).length;
   const filters = [['open', `Open (${count((f) => OPEN.includes(f.status))})`], ['blockers', `Stopping people (${count((f) => f.kind === 'bug' && f.severity === 'blocker' && OPEN.includes(f.status))})`],
     ['bug', `Bugs (${count((f) => f.kind === 'bug')})`], ['idea', `Ideas (${count((f) => f.kind === 'idea')})`], ['all', `All (${rows.length})`]];
-  pane.innerHTML = `<p class="hint" style="margin-bottom:14px">Bugs and ideas from the Feedback button in the members area. Set a status and add a reply: the member sees both under "Your reports". Each new report is also emailed to Ged.</p>
+  pane.innerHTML = `<p class="hint" style="margin-bottom:14px">Bugs and ideas from the Feedback button in the members area. Set a status and add a reply: the member sees both under "Your reports". Each new report is also emailed to Geed.</p>
     <div class="formrow" style="justify-content:space-between;margin-bottom:14px"><div class="chips" id="fb-filter">${filters.map(([k, l]) => `<button type="button" class="chip ${k === FILTER ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}</div>
       <button class="btn ghost sm" type="button" id="fb-csv" ${rows.length ? '' : 'disabled'}>Download CSV</button></div>
     <div class="rows">${show.length ? show.map((f) => {

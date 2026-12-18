@@ -1,4 +1,4 @@
-// Fitness Pacific: emails Ged each new beta feedback report from the members area.
+// Fitness Pacific: emails Geed each new beta feedback report from the members area.
 // Supabase Edge Function "fp-feedback-alert" (Verify JWT off: it takes no input and only ever emails
 // reports that are already in the database and not yet emailed, so calling it can't send anything else).
 //
