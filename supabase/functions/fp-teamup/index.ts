@@ -38,7 +38,7 @@ const CORS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 
-const TOKEN = Deno.env.get('FP_TEAMUP_TOKEN') ?? '';
+const TOKEN = (Deno.env.get('FP_TEAMUP_TOKEN') ?? '').trim().replace(/^(Token|Bearer)\s+/i, '');
 const PROVIDER = Deno.env.get('FP_TEAMUP_PROVIDER') ?? '';
 const BASE = (Deno.env.get('FP_TEAMUP_BASE_URL') ?? 'https://goteamup.com').replace(/\/+$/, '');
 
@@ -48,7 +48,7 @@ async function tu(path: string, init: { method?: string; body?: unknown } = {}) 
     const res = await fetch(`${BASE}${path}`, {
       method: init.method ?? 'GET', signal: ctl.signal,
       headers: {
-        Authorization: `Bearer ${TOKEN}`, Accept: 'application/json', 'Content-Type': 'application/json',
+        Authorization: `Token ${TOKEN}`, Accept: 'application/json', 'Content-Type': 'application/json', // TeamUp: M2M tokens use "Token", not "Bearer"
         'TeamUp-Request-Mode': 'provider', ...(PROVIDER ? { 'TeamUp-Provider-ID': PROVIDER } : {}),
       },
       body: init.body ? JSON.stringify(init.body) : undefined,
@@ -222,6 +222,8 @@ Deno.serve(async (req) => {
       const cut = (v: unknown) => JSON.stringify(v ?? null).slice(0, 2500);
       const today = new Date().toISOString().slice(0, 10);
       const out: Record<string, string> = {};
+      const raw = Deno.env.get('FP_TEAMUP_TOKEN') ?? '';
+      out.token_shape = `${TOKEN.length} characters; ${/^[*•]+$/.test(TOKEN) ? 'only stars (the hidden version was copied)' : 'not stars'}; ${/\s/.test(raw.trim()) ? 'has spaces inside' : 'no spaces inside'}; ${raw !== raw.trim() ? 'had spaces at the ends (now trimmed)' : 'clean ends'}`;
       const tryIt = async (k: string, f: () => Promise<unknown>) => { try { out[k] = cut(await f()); } catch (e) { out[k] = 'ERROR ' + (e as Error).message; } };
       let cid: string | null = null;
       await tryIt('customer', async () => { cid = await findCustomer(); return cid; });
