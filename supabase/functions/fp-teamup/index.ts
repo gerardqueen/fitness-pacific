@@ -13,8 +13,8 @@
 //
 // Actions (JSON body { action, ... }):
 //   status     → { linked }
-//   sync       → finds the member in TeamUp by their confirmed email, stores their membership,
-//                and switches a waiting account on if the membership is active
+//   sync       → finds the member in TeamUp by their confirmed email and stores their membership
+//                (shown to coaches when approving; accounts are only ever switched on by a coach or admin)
 //   timetable  → { from, to } live classes with spaces, and whether this member is booked
 //   book       → { event_id } registers them for that TeamUp class
 //   cancel     → { event_id } unregisters them
@@ -142,9 +142,9 @@ Deno.serve(async (req) => {
       const has = live.length > 0;
       await db.from('fp_profiles').update({
         teamup_plan: planName, teamup_status: has ? 'active' : ms.length ? (norm(plan?.status) || 'not active') : 'no membership',
-        teamup_checked_at: new Date().toISOString(), ...(has && profile.status === 'pending' ? { status: 'active' } : {}),
+        teamup_checked_at: new Date().toISOString(), // switching an account on is always done by a coach or admin, never automatically
       }).eq('user_id', user.id);
-      return json({ linked: true, ok: true, active: has || active, message: has ? `Membership found: ${planName}.` : 'No active TeamUp membership was found for this email.' });
+      return json({ linked: true, ok: true, active, message: has ? `Membership found: ${planName}.` : 'No active TeamUp membership was found for this email.' });
     }
 
     if (!active) return json({ ok: false, error: 'Your account is not switched on yet.' });

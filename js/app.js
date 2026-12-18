@@ -154,16 +154,17 @@ async function showWait() {
   $('#wt-signout').onclick = signOut;
   const st = blocked ? { linked: false } : await db.teamup('status');
   $('#wt-text').textContent = blocked ? 'This account has been paused. Please speak to the gym.'
-    : st.linked ? `You are signed in as ${ME.email}. If this is the email on your Fitness Pacific TeamUp account, your membership is found and your account switched on automatically.`
-    : `You are signed in as ${ME.email}. Your account is waiting for Fitness Pacific to switch it on. You will be able to see the programming and book classes as soon as that is done.`;
+    : `You are signed in as ${ME.email}. Your account is waiting for a coach at Fitness Pacific to approve it. You'll be able to see the programming${st.linked ? ' and book classes' : ''} as soon as that's done.`;
   if (CONFIRMED) $('#wt-text').textContent = 'Email confirmed. ' + $('#wt-text').textContent;
-  $('#wt-check').hidden = !st.linked;
+  // Accounts are only switched on by a coach or admin. With TeamUp linked, the check below still
+  // matches their TeamUp membership so the coach sees it when approving them on the People tab.
+  $('#wt-check').hidden = true;
   const msg = (t) => { $('#wt-msg').textContent = t; $('#wt-msg').hidden = !t; };
   const check = async () => {
     $('#wt-check').disabled = true; msg('Checking TeamUp…');
     const r = await db.teamup('sync'); $('#wt-check').disabled = false;
     if (r.active) return boot();
-    msg(r.message || r.error || 'We could not find an active TeamUp membership for this email.');
+    msg('');
   };
   $('#wt-check').onclick = check;
   if (st.linked && !AUTO_SYNCED) { AUTO_SYNCED = true; check(); }
