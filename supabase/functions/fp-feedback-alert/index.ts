@@ -34,11 +34,14 @@ function serviceKey(): string {
   return '';
 }
 
+// The Resend key, whatever capitals it was saved with (RESEND_API_KEY, Resend_API_KEY, ...).
+const resendKey = () => Object.entries(Deno.env.toObject()).find(([k]) => k.toUpperCase() === 'RESEND_API_KEY')?.[1] ?? '';
+
 const SEVERITY: Record<string, string> = { blocker: 'Stops them using it', annoying: 'Gets in the way', minor: 'Minor' };
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
-  const key = Deno.env.get('RESEND_API_KEY');
+  const key = resendKey();
   const to = list(Deno.env.get('FP_FEEDBACK_TO') ?? Deno.env.get('FP_ALERT_TO'));
   if (!key || !to.length || !serviceKey()) return json({ ok: false, reason: 'Not set up yet' });
   const from = Deno.env.get('FP_ALERT_FROM') ?? 'Fitness Pacific website <onboarding@resend.dev>';
