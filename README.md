@@ -279,14 +279,11 @@ redirect URLs use the new address, and the dummy workouts are cleared. Apple Hea
 2. ~~Email DNS (Resend)~~ Done: verified 18 Dec.
 3. ~~Point the site at the domain~~ Done: A records + `www` CNAME on Cloudflare (DNS only, not proxied),
    GitHub Pages custom domain `fitnesspacific.co.uk`, Enforce HTTPS on, `WEB_APP_URL` updated.
-4. **Supabase auth emails (still to do, Gerard pastes the key):** Authentication → Emails → SMTP settings → enable custom SMTP:
-   host `smtp.resend.com`, port `465`, username `resend`, password = a Resend API key with sending
-   access for fitnesspacific.co.uk, sender `noreply@fitnesspacific.co.uk`, name `Fitness Pacific`.
-   Paste the templates from `supabase/email-templates/` into Authentication → Emails → Templates
-   (confirm sign-up, invite, magic link, change email, reset password). Keep "Confirm email" on.
-   (URL Configuration is done.) Until custom SMTP is on, Supabase only emails the project's team.
-5. **Website enquiry alerts:** Supabase → Edge Functions → secrets: `RESEND_API_KEY` (same kind of key)
-   and `FP_ALERT_FROM` = `Fitness Pacific website <enquiries@fitnesspacific.co.uk>`.
+4. ~~Supabase auth emails~~ Done 18 Dec: custom SMTP through Resend (`smtp.resend.com`, port 465, user `resend`,
+   sender `noreply@fitnesspacific.co.uk`, "Fitness Pacific"), the five branded templates from
+   `supabase/email-templates/` are in, "Confirm email" is on, and a test reset email was delivered.
+5. **Website enquiry alerts:** `FP_ALERT_FROM` is set. Still to add: the secret `RESEND_API_KEY` (a Resend
+   key with sending access), pasted by Gerard in Supabase → Edge Functions → Secrets.
 6. **Demo content:** the demo workouts are deleted. `burn.demo@example.com` stays for showing The Burn;
    delete it in Authentication → Users when it's no longer needed.
 7. **Privacy (needed before real members):** `supabase/012_privacy.sql` is run on live (Burn health-data consent and
