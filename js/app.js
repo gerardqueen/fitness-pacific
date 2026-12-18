@@ -327,7 +327,7 @@ async function timetable(from, to) {
   let data = null; TT_NOTE = '';
   if (LINKED) {
     const r = await db.liveTimetable(from, to);
-    if (r.ok && Array.isArray(r.events)) data = { live: true, matched: r.matched !== false, rows: r.events.map((e) => ({ key: 'e' + e.id, event: String(e.id), day: e.day, start_time: e.time, name: e.name, coach: e.coach || '', note: e.note || '', capacity: e.capacity ?? null, booked: e.booked ?? null, mine: e.mine ? 'booked' : e.waitlisted ? 'waitlist' : '', url: e.url || '' })) };
+    if (r.ok && Array.isArray(r.events)) data = { live: true, matched: r.matched !== false, rows: r.events.map((e) => ({ key: 'e' + e.id, event: String(e.id), day: e.day, start_time: e.time, name: e.name, coach: e.coach || '', note: e.note || '', capacity: e.capacity ?? null, booked: e.booked ?? null, waiting: e.waiting ?? null, mine: e.mine ? 'booked' : e.waitlisted ? 'waitlist' : '', url: e.url || '' })) };
     else TT_NOTE = `Live classes could not be loaded from TeamUp${r.error ? ` (${r.error})` : ''}, so the usual timetable is shown and bookings here are previews.`;
   }
   if (!data) { const [cls, mine] = await Promise.all([db.classes(), db.myBookings(from)]); data = { live: false, rows: staticRows(cls, from, to, mine) }; }
@@ -337,10 +337,9 @@ async function timetable(from, to) {
 const ttNote = (tt) => (tt.live ? (tt.matched ? '' : 'Your email is not matched to a TeamUp account yet, so booking will not work. Check your membership on the Account tab.') : TT_NOTE || PREVIEW_NOTE);
 const full = (r) => r.capacity != null && r.booked != null && r.booked >= r.capacity;
 const spaces = (r) => (r.capacity == null || r.booked == null ? '' : full(r) ? 'Full' : `${r.capacity - r.booked} space${r.capacity - r.booked === 1 ? '' : 's'} left`);
-const stateText = (r) => ({ booked: 'Booked', waitlist: 'On the waitlist', preview: 'Preview booking' }[r.mine] || (finished(r.day, r.start_time) ? '' : full(r) && r.event ? 'Full · waitlist open' : spaces(r)));
-// A full TeamUp class offers its waitlist; someone on it can leave it.
+const stateText = (r) => ({ booked: 'Booked', waitlist: 'On the waitlist', preview: 'Preview booking' }[r.mine] || (finished(r.day, r.start_time) ? '' : full(r) && r.event ? `Full · ${r.waiting ? `${r.waiting} waiting` : 'waitlist open'}` : spaces(r)));
+// A full TeamUp class offers its waitlist, which is joined on TeamUp (it will not take waitlists from here).
 const rowActions = (r) => (finished(r.day, r.start_time) ? '<span class="hint">Finished</span>'
-  : r.mine === 'waitlist' ? '<button class="ib" data-unwait>Leave waitlist</button>'
   : r.mine ? '<button class="ib" data-cancel>Cancel</button>'
   : full(r) ? (r.event ? '<button class="btn sm ghost wl" data-wait>Join waitlist</button>' : '<button class="ib" disabled>Full</button>')
   : '<button class="btn sm" data-book>Book</button>');
@@ -353,21 +352,8 @@ function wireBooking(root, tt, redraw) {
   if (!root) return;
   root.onclick = async (e) => {
     const bk = e.target.closest('[data-book]'), cx = e.target.closest('[data-cancel]'), el = e.target.closest('[data-key]');
-    const wj = e.target.closest('[data-wait]'), wl = e.target.closest('[data-unwait]');
-    if (el && (wj || wl)) {
-      const r = tt.rows.find((x) => x.key === el.dataset.key); if (!r) return;
-      const btn = wj || wl; if (btn.disabled) return;
-      btn.disabled = true; btn.textContent = wj ? 'Joining…' : 'Leaving…'; btn.setAttribute('aria-busy', 'true');
-      try {
-        const res = await db.waitlistEvent(r.event, !!wj);
-        if (res.external) { btn.disabled = false; btn.textContent = wj ? 'Join waitlist' : 'Leave waitlist'; btn.removeAttribute('aria-busy'); return waitlistOnTeamup(r, res, !!wj); }
-        r.mine = res.waitlist ? 'waitlist' : '';
-        flash(res.waitlist ? `You're on the waitlist for ${r.name}, ${t12(r.start_time)}. TeamUp lets you know if a place comes up.` : `You've left the waitlist for ${r.name}.`);
-      } catch (ex) { flash(nice(ex.message), true); }
-      GEN++; await redraw();
-      setTimeout(() => { dropTT(); if (TAB === 'training' || TAB === 'book') { GEN++; redraw(); } }, 4000);
-      return;
-    }
+    const wj = e.target.closest('[data-wait]');
+    if (el && wj) { const r = tt.rows.find((x) => x.key === el.dataset.key); if (r) waitlistOnTeamup(r); return; }
     if ((!bk && !cx) || !el) return;
     const r = tt.rows.find((x) => x.key === el.dataset.key); if (!r) return;
     const btn = bk || cx; if (btn.disabled) return;
@@ -403,15 +389,14 @@ function dropIn(r, res) {
   body.addEventListener('click', (e) => { if (e.target.closest('[data-go]')) { burn.closeSheet(); setTimeout(() => { dropTT(); GEN++; openTab(TAB); }, 1500); } });
 }
 const TEAMUP_SHOP = 'https://goteamup.com/p/88113-fitness-pacific/';
-// TeamUp would not take the waitlist from here: open the class on TeamUp, which has its own waitlist button.
-function waitlistOnTeamup(r, res, join) {
-  const ok = (u) => /^https:\/\/([a-z0-9-]+\.)*goteamup\.com\//i.test(u || '');
-  const url = ok(res.url) ? res.url : ok(r.url) ? r.url : `${TEAMUP_SHOP}c/schedule`;
-  const body = burn.sheet(join ? 'Join the waitlist' : 'Leave the waitlist', `
-    <p><b>${esc(r.name)}</b><br>${esc(dayLabel(parseDay(r.day), true))}, ${t12(r.start_time)}</p>
-    <p class="hint" style="margin:10px 0 16px">${join ? 'This class is full. Join its waitlist on TeamUp: open the class, tap "View registration options", then join the waitlist. TeamUp lets you know if a place comes up.' : 'Open the class on TeamUp to leave its waitlist.'}</p>
-    <a class="btn" style="width:100%;justify-content:center" href="${esc(url)}" target="_blank" rel="noopener" data-go>${join ? 'Join the waitlist on TeamUp' : 'Open the class on TeamUp'}</a>
-    <p class="hint" style="margin-top:14px">Come back here afterwards: the class shows "On the waitlist".</p>`);
+// TeamUp does not take waitlists from the site, so a full class opens on TeamUp, where its waitlist is.
+function waitlistOnTeamup(r) {
+  const url = /^https:\/\/([a-z0-9-]+\.)*goteamup\.com\//i.test(r.url || '') ? r.url : `${TEAMUP_SHOP}c/schedule`;
+  const body = burn.sheet('Join the waitlist', `
+    <p><b>${esc(r.name)}</b><br>${esc(dayLabel(parseDay(r.day), true))}, ${t12(r.start_time)}${r.waiting ? `<br><span class="hint">${r.waiting} already waiting</span>` : ''}</p>
+    <p class="hint" style="margin:10px 0 16px">This class is full. Its waitlist is on TeamUp: open the class, tap "View registration options", then join the waitlist. TeamUp lets you know if a place comes up.</p>
+    <a class="btn" style="width:100%;justify-content:center" href="${esc(url)}" target="_blank" rel="noopener" data-go>Join the waitlist on TeamUp</a>
+    <p class="hint" style="margin-top:14px">If you get a place, it shows here as booked.</p>`);
   body.addEventListener('click', (e) => { if (e.target.closest('[data-go]')) { burn.closeSheet(); setTimeout(() => { dropTT(); GEN++; openTab(TAB); }, 1500); } });
 }
 

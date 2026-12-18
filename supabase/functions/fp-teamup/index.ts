@@ -20,8 +20,6 @@
 //   book       → { event_id } registers them for that TeamUp class, or with no membership returns
 //                { pay: true, url } so they buy a drop-in on TeamUp's page for that class
 //   cancel     → { event_id } unregisters them
-//   waitlist / leave_waitlist → { event_id } joins or leaves a full class's waitlist, or returns
-//                { external: true, url } to do it on TeamUp's page for that class
 //   roster     → coaches: { event_id } who is booked into a class, with any account photo here
 //   mark       → coaches: { attendance_id, present } marks attendance in TeamUp (best effort; the
 //                register is also saved in fp_attendance either way)
@@ -35,7 +33,9 @@
 // customer_memberships filter with event= / customer= (both together work too). Attendances list
 // oldest first. POST /events/:id/register takes { customer, customer_membership } (checked with ids that
 // do not exist: TeamUp names both fields; without customer_membership it says "Purchase is required"); a member with no live membership is sent to the class's
-// TeamUp page to pay for a drop-in. Fields are still read tolerantly; "inspect" shows raw samples.
+// TeamUp page to pay for a drop-in. Waitlists: TeamUp refuses join_waitlist / leave_waitlist from a
+// staff token ("As a staff member/manager… not allowed") and does not list waitlist places in
+// attendances, only events' waiting_count; so members join a waitlist on TeamUp's page for the class. Fields are still read tolerantly; "inspect" shows raw samples.
 // Failures come back as readable messages, and nothing is shown as booked unless TeamUp says so.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
@@ -145,7 +145,7 @@ Deno.serve(async (req) => {
       const raw = await pages(`/api/v2/events?start_gte=${from}T00:00&start_lte=${to}T23:59&sort=start&status=active&expand=instructors&page_size=100`, 3);
       const events = raw.filter((e) => { const s = startOf(e); if (!s || cancelledOf(e) || e.is_appointment) return false; const d = londonDay(s); return d >= from && d <= to; })
         .map((e) => { const s = startOf(e), cap = capOf(e), bk = bookedOf(e);
-          return { day: londonDay(s), time: londonTime(s), end: e.ends_at ? londonTime(e.ends_at) : null, name: nameOf(e), coach: coachOf(e), spaces: cap != null && bk != null ? Math.max(0, cap - bk) : null, url: classUrl(e) }; })
+          return { day: londonDay(s), time: londonTime(s), end: e.ends_at ? londonTime(e.ends_at) : null, name: nameOf(e), coach: coachOf(e), spaces: cap != null && bk != null ? Math.max(0, cap - bk) : null, waiting: num(e.waiting_count), url: classUrl(e) }; })
         .sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time));
       return new Response(JSON.stringify({ ok: true, events }), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' } });
     } catch (e) { return json({ ok: false, error: (e as Error).message }); }
@@ -250,7 +250,7 @@ Deno.serve(async (req) => {
         linked: true, ok: true, matched: !!cid,
         events: events.map((e) => {
           const s = startOf(e), id = String(e.id);
-          return { id, day: londonDay(s), time: londonTime(s), name: nameOf(e), coach: coachOf(e), capacity: capOf(e), booked: bookedOf(e), mine: mine.has(id), waitlisted: waiting.has(id), url: classUrl(e) };
+          return { id, day: londonDay(s), time: londonTime(s), name: nameOf(e), coach: coachOf(e), capacity: capOf(e), booked: bookedOf(e), waiting: num(e.waiting_count), mine: mine.has(id), waitlisted: waiting.has(id), url: classUrl(e) };
         }).sort((a, b) => (a.day + a.time).localeCompare(b.day + b.time)),
       });
     }
@@ -288,32 +288,6 @@ Deno.serve(async (req) => {
         }
       }
       return payInstead(/purchase/i.test(refused) || !refused ? 'Your membership does not cover this class, so it is a drop-in.' : refused);
-    }
-
-    // Waitlist for a full class. TeamUp's reference has POST /events/:id/join_waitlist and leave_waitlist.
-    // If TeamUp will not take it through this link, the member is sent to the class on TeamUp, which has
-    // its own "Join waitlist". Never registers them instead, so a full class is never over-filled.
-    if (action === 'waitlist' || action === 'leave_waitlist') {
-      const ev = String(body.event_id ?? '');
-      if (!isRef(ev)) return json({ ok: false, error: 'Missing class.' });
-      const cid = await findCustomer();
-      if (!cid) return json({ ok: false, error: 'Your account is not matched to TeamUp yet. Check your membership on the Account tab first.' });
-      const customer = /^\d+$/.test(cid) ? Number(cid) : cid;
-      const onTeamup = async (why: string) => {
-        let url = SHOP; try { url = classUrl(await tu(`/api/v2/events/${ev}`)) || SHOP; } catch { /* use the shop */ }
-        return json({ ok: false, external: true, url, error: why });
-      };
-      try {
-        await tu(`/api/v2/events/${ev}/${action === 'waitlist' ? 'join_waitlist' : 'leave_waitlist'}`, { method: 'POST', body: { customer } });
-        return json({ ok: true, waitlist: action === 'waitlist' });
-      } catch (e) {
-        const st = (e as any).status;
-        if (action === 'leave_waitlist') {
-          try { await tu(`/api/v2/events/${ev}/unregister`, { method: 'POST', body: { customer } }); return json({ ok: true, waitlist: false }); } catch { /* fall through */ }
-        }
-        if (st && st >= 400 && st < 500) return onTeamup(String((e as any).why || ''));
-        throw e;
-      }
     }
 
     const isCoach = isAdmin || (profile.role === 'coach' && profile.status === 'active');

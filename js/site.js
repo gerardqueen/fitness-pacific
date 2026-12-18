@@ -55,7 +55,7 @@ function drawWeek() {
       const rows = LIVE[d] || [], date = LIVE.dates[d];
       const when = date ? new Date(date + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '';
       return `<div class="day ${d === DAY ? 'sel' : ''}"><h3>${DAYS[d - 1]}${when ? ` <small>${esc(when)}</small>` : ''}</h3>${rows.length ? rows.map((c) => {
-        const left = c.spaces == null ? '' : c.spaces === 0 ? 'Full · waitlist' : c.spaces <= 3 ? `${c.spaces} left` : '';
+        const left = c.spaces == null ? '' : c.spaces === 0 ? (c.waiting ? `Full · ${c.waiting} waiting` : 'Full · waitlist') : c.spaces <= 3 ? `${c.spaces} left` : '';
         const href = isTeamup(c.url) ? c.url : TEAMUP_HOME;
         return `<a class="slot live" href="${esc(href)}" target="_blank" rel="noopener" aria-label="Book ${esc(c.name)} at ${t12(c.time)} on TeamUp">
           <span class="t">${t12(c.time)}</span><span class="n">${esc(c.name)}${left ? ` <em class="${c.spaces === 0 ? 'full' : ''}">${esc(left)}</em>` : ''}</span><span class="c">${esc(c.coach || '')}</span></a>`;

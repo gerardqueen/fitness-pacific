@@ -334,7 +334,7 @@ function demoTeamup(action, p) {
       for (const c of s.classes.filter((x) => x.day === wd)) {
         const id = `${c.id}-${k}`, cap = /HYROX/i.test(c.name) ? 18 : 16, base = (c.start_time.charCodeAt(1) * 7 + d.getDate() * 3) % (cap + 1);
         const mine = s.portal.tu.includes(id);
-        events.push({ id, day: k, time: c.start_time, name: c.name, coach: c.coach, capacity: cap, booked: Math.min(cap, base + (mine ? 1 : 0)), mine, waitlisted: (s.portal.wl || []).includes(id), url: 'https://goteamup.com/p/88113-fitness-pacific/c/schedule' });
+        events.push({ id, day: k, time: c.start_time, name: c.name, coach: c.coach, capacity: cap, booked: Math.min(cap, base + (mine ? 1 : 0)), mine, waitlisted: false, waiting: cap === Math.min(cap, base) ? 2 : 0, url: 'https://goteamup.com/p/88113-fitness-pacific/c/schedule' });
       }
     }
     return { linked: true, ok: true, matched: true, events };
@@ -349,8 +349,6 @@ function demoTeamup(action, p) {
     s.portal.tu.push(p.event_id); dsave(s); return { ok: true, booked: true };
   }
   if (action === 'cancel') { s.portal.tu = s.portal.tu.filter((x) => x !== p.event_id); dsave(s); return { ok: true }; }
-  if (action === 'waitlist') { s.portal.wl = [...(s.portal.wl || []), p.event_id]; dsave(s); return { ok: true, waitlist: true }; }
-  if (action === 'leave_waitlist') { s.portal.wl = (s.portal.wl || []).filter((x) => x !== p.event_id); dsave(s); return { ok: true, waitlist: false }; }
   return { ok: false, error: 'Unknown action.' };
 }
 export async function teamup(action, payload = {}) {
@@ -384,13 +382,6 @@ export async function bookEvent(eventId) {
   if (r.pay) return { pay: true, url: r.url, error: r.error };
   if (!r.ok) throw new Error(r.error || 'TeamUp did not accept the booking.');
   return { booked: true, waitlist: !!r.waitlist };
-}
-/** Joins (or leaves) a full class's waitlist in TeamUp. Returns { waitlist } or, if TeamUp will not take
- *  it from here, { external: true, url } so the member does it on TeamUp's page for that class. */
-export async function waitlistEvent(eventId, join = true) {
-  const r = await teamup(join ? 'waitlist' : 'leave_waitlist', { event_id: eventId });
-  if (r.ok) return { waitlist: !!r.waitlist };
-  return { external: true, url: r.url || '', error: r.error && !/unknown action/i.test(r.error) ? r.error : '' };
 }
 export async function cancelEvent(eventId) { const r = await teamup('cancel', { event_id: eventId }); if (!r.ok) throw new Error(r.error || 'TeamUp did not cancel the booking.'); }
 

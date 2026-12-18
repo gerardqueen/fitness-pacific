@@ -348,9 +348,9 @@ redirect URLs use the new address, and the dummy workouts are cleared. Apple Hea
 thread with its time (earlier replies are kept), and a New or Looking-at-it report becomes
 Answered, which takes it off the Open list. It stays under "Answered and closed" and All.
 
-**Waitlist (18 Dec):** a full TeamUp class shows "Full · waitlist open" and a Join waitlist button;
-someone on it sees "On the waitlist" and Leave waitlist. `fp-teamup` actions `waitlist` /
-`leave_waitlist` call TeamUp's `POST /events/:id/join_waitlist` / `leave_waitlist`. TeamUp's
-reference says providers have no access to join_waitlist, so if TeamUp refuses, the member gets a
-sheet that opens the class on TeamUp to join its waitlist there. It never registers them instead, so
-a full class is never over-filled. The homepage marks full classes "Full · waitlist".
+**Waitlist (18 Dec):** a full TeamUp class shows "Full · N waiting" (TeamUp's waiting_count) and a
+Join waitlist button that opens the class on TeamUp, where the member joins its waitlist. Checked
+live: TeamUp refuses `join_waitlist` / `leave_waitlist` from our staff token ("As a staff
+member/manager… not allowed") and does not list waitlist places in attendances, so the site cannot
+add people to the waitlist or show who is on it. It never registers them instead, so a full class is
+never over-filled. The homepage marks full classes the same way.
