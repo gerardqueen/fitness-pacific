@@ -123,6 +123,8 @@ const cancelledOf = (e: any) => !!(e.is_cancelled || e.cancelled || e.is_cancele
 const londonTime = (ts: string) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(ts));
 const londonDay = (ts: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date(ts));
 const isDay = (s: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(s ?? ''));
+// A booking that still holds a place. TeamUp marks a cancelled one "not_registered" (checked 18 Dec 2026).
+const isBooked = (st: unknown) => { const s = String(st ?? ''); return !!s && !/^not_|unregist|cancel|no.?show|removed|declin|refund|wait/i.test(s); };
 const isRef = (s: unknown) => /^[A-Za-z0-9_-]{1,40}$/.test(String(s ?? ''));
 
 Deno.serve(async (req) => {
@@ -239,7 +241,7 @@ Deno.serve(async (req) => {
           if (a.customer != null && String(idOf(a.customer)) !== cid) continue;
           const ev = String(idOf(first(a.event, a.event_id)) ?? ''), st = String(a.status ?? '');
           if (/wait/i.test(st)) waiting.add(ev);
-          else if (!/cancel|no.?show|removed|declin|refund/i.test(st)) mine.add(ev);
+          else if (isBooked(st)) mine.add(ev);
         }
       }
       return json({
@@ -293,7 +295,7 @@ Deno.serve(async (req) => {
       if (!isRef(ev)) return json({ ok: false, error: 'Missing class.' });
       const att = (await pages(`/api/v2/attendances?event=${encodeURIComponent(ev)}&page_size=100`, 3))
         .filter((a: any) => (a.event == null && a.event_id == null) || String(idOf(first(a.event, a.event_id))) === ev)
-        .filter((a: any) => !/cancel|removed|declin|refund/i.test(String(a.status ?? '')));
+        .filter((a: any) => isBooked(a.status) || /wait/i.test(String(a.status ?? '')) || /no.?show/i.test(String(a.status ?? '')));
       // Names may come inline or only as a customer id; look up the ones that are missing.
       const people = await Promise.all(att.map(async (a: any) => {
         const cust = a.customer, cid = String(idOf(first(cust, a.customer_id)) ?? '');
