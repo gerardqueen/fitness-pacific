@@ -190,8 +190,11 @@ whether it goes on the leaderboard; unshared scores are visible only to them.
 **TeamUp:** a TeamUp Owner or Admin creates a machine-to-machine token (Settings →
 Integrations → API Integration → Get started → Create API integration, then its M2M token)
 and saves it as the Supabase secret
-`FP_TEAMUP_TOKEN`. Until then bookings in the portal are previews and hold no place.
-The live TeamUp calls have not been tested yet; test them with the first real token.
+`FP_TEAMUP_TOKEN` (the M2M token from the bottom of the integration page, copied with its copy icon).
+Linked on 18 Dec 2026 (Geed is a TeamUp admin; token never expires, full Read/Write). Checked live:
+the timetable (classes, coaches, booked/capacity) and the customer, attendance and membership lookups.
+Not yet tested with a real member: matching them by email, booking/cancelling, and whether TeamUp
+holds 3-a-week members to 3 sessions when the booking comes through the site.
 
 **Preview for coaches:** the Programming tab shows a live phone-sized view of the session as a
 member will see it, with your PBs, a sample member's, or none. On the Training tab, "See this
