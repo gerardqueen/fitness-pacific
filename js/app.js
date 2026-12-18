@@ -123,6 +123,13 @@ async function boot() {
   drawTabs(); openTab(TAB);
   installHint();
   if (CONFIRMED) flash('Email confirmed. If you signed up in the Fitness Pacific app, go back to the app and sign in.');
+  // Back from TeamUp's sign-in page ("Connect TeamUp").
+  const back = (location.search.match(/[?&]teamup=(\w+)/) || [])[1];
+  if (back) {
+    const msg = { connected: ['TeamUp connected. You can now join class waitlists here.', false], cancelled: ['TeamUp sign-in cancelled. Nothing was changed.', false], expired: ['That TeamUp sign-in took too long. Tap Connect TeamUp again.', true], failed: ["TeamUp didn't connect. Try again, or join waitlists on TeamUp for now.", true] }[back];
+    if (msg) flash(...msg);
+    history.replaceState(null, '', location.pathname + location.search.replace(/([?&])teamup=\w+(&|$)/, (m, a, b) => (b ? a : '')).replace(/[?&]$/, '') + location.hash);
+  }
 }
 // On a phone browser (not the app, not already on the Home Screen), a one-off tip to add the site to the
 // Home Screen: it then opens full screen like an app and, on iPhone, Safari doesn't clear its sign-in.
@@ -338,8 +345,9 @@ const ttNote = (tt) => (tt.live ? (tt.matched ? '' : 'Your email is not matched 
 const full = (r) => r.capacity != null && r.booked != null && r.booked >= r.capacity;
 const spaces = (r) => (r.capacity == null || r.booked == null ? '' : full(r) ? 'Full' : `${r.capacity - r.booked} space${r.capacity - r.booked === 1 ? '' : 's'} left`);
 const stateText = (r) => ({ booked: 'Booked', waitlist: 'On the waitlist', preview: 'Preview booking' }[r.mine] || (finished(r.day, r.start_time) ? '' : full(r) && r.event ? `Full · ${r.waiting ? `${r.waiting} waiting` : 'waitlist open'}` : spaces(r)));
-// A full TeamUp class offers its waitlist, which is joined on TeamUp (it will not take waitlists from here).
+// A full TeamUp class offers its waitlist; someone on it can leave it.
 const rowActions = (r) => (finished(r.day, r.start_time) ? '<span class="hint">Finished</span>'
+  : r.mine === 'waitlist' ? '<button class="ib" data-unwait>Leave waitlist</button>'
   : r.mine ? '<button class="ib" data-cancel>Cancel</button>'
   : full(r) ? (r.event ? '<button class="btn sm ghost wl" data-wait>Join waitlist</button>' : '<button class="ib" disabled>Full</button>')
   : '<button class="btn sm" data-book>Book</button>');
@@ -352,8 +360,22 @@ function wireBooking(root, tt, redraw) {
   if (!root) return;
   root.onclick = async (e) => {
     const bk = e.target.closest('[data-book]'), cx = e.target.closest('[data-cancel]'), el = e.target.closest('[data-key]');
-    const wj = e.target.closest('[data-wait]');
-    if (el && wj) { const r = tt.rows.find((x) => x.key === el.dataset.key); if (r) waitlistOnTeamup(r); return; }
+    const wj = e.target.closest('[data-wait]'), wl = e.target.closest('[data-unwait]');
+    if (el && (wj || wl)) {
+      const r = tt.rows.find((x) => x.key === el.dataset.key); if (!r) return;
+      const btn = wj || wl; if (btn.disabled) return;
+      const label = btn.textContent; btn.disabled = true; btn.textContent = wj ? 'Joining…' : 'Leaving…'; btn.setAttribute('aria-busy', 'true');
+      const reset = () => { btn.disabled = false; btn.textContent = label; btn.removeAttribute('aria-busy'); };
+      try {
+        const res = await db.waitlistEvent(r.event, !!wj);
+        if (res.connect || res.external) { reset(); return waitlistSheet(r, res, !!wj); }
+        r.mine = res.waitlist ? 'waitlist' : '';
+        flash(res.waitlist ? `You're on the waitlist for ${r.name}, ${t12(r.start_time)}. TeamUp lets you know if a place comes up.` : `You've left the waitlist for ${r.name}.`);
+      } catch (ex) { reset(); return flash(nice(ex.message), true); }
+      GEN++; await redraw();
+      setTimeout(() => { dropTT(); if (TAB === 'training' || TAB === 'book') { GEN++; redraw(); } }, 4000);
+      return;
+    }
     if ((!bk && !cx) || !el) return;
     const r = tt.rows.find((x) => x.key === el.dataset.key); if (!r) return;
     const btn = bk || cx; if (btn.disabled) return;
@@ -389,14 +411,26 @@ function dropIn(r, res) {
   body.addEventListener('click', (e) => { if (e.target.closest('[data-go]')) { burn.closeSheet(); setTimeout(() => { dropTT(); GEN++; openTab(TAB); }, 1500); } });
 }
 const TEAMUP_SHOP = 'https://goteamup.com/p/88113-fitness-pacific/';
-// TeamUp does not take waitlists from the site, so a full class opens on TeamUp, where its waitlist is.
-function waitlistOnTeamup(r) {
-  const url = /^https:\/\/([a-z0-9-]+\.)*goteamup\.com\//i.test(r.url || '') ? r.url : `${TEAMUP_SHOP}c/schedule`;
-  const body = burn.sheet('Join the waitlist', `
-    <p><b>${esc(r.name)}</b><br>${esc(dayLabel(parseDay(r.day), true))}, ${t12(r.start_time)}${r.waiting ? `<br><span class="hint">${r.waiting} already waiting</span>` : ''}</p>
-    <p class="hint" style="margin:10px 0 16px">This class is full. Its waitlist is on TeamUp: open the class, tap "View registration options", then join the waitlist. TeamUp lets you know if a place comes up.</p>
-    <a class="btn" style="width:100%;justify-content:center" href="${esc(url)}" target="_blank" rel="noopener" data-go>Join the waitlist on TeamUp</a>
+// Off to TeamUp's sign-in page; TeamUp sends them back to app.html?teamup=connected.
+async function connectTeamup(btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Opening TeamUp…'; }
+  try { location.href = await db.teamupConnect(); }
+  catch (ex) { if (btn) { btn.disabled = false; btn.textContent = 'Connect TeamUp'; } flash(nice(ex.message), true); }
+}
+// Waitlists are joined as the member, so they connect their TeamUp account once (TeamUp's own sign-in
+// page). Until then, or if TeamUp refuses, they can do it on TeamUp's page for the class instead.
+function waitlistSheet(r, res, join) {
+  const url = /^https:\/\/([a-z0-9-]+\.)*goteamup\.com\//i.test(res.url || '') ? res.url : /^https:\/\/([a-z0-9-]+\.)*goteamup\.com\//i.test(r.url || '') ? r.url : `${TEAMUP_SHOP}c/schedule`;
+  const canConnect = res.connect && res.configured;
+  const body = burn.sheet(join ? 'Join the waitlist' : 'Leave the waitlist', `
+    <p><b>${esc(r.name)}</b><br>${esc(dayLabel(parseDay(r.day), true))}, ${t12(r.start_time)}${join && r.waiting ? `<br><span class="hint">${r.waiting} already waiting</span>` : ''}</p>
+    ${canConnect ? `<p class="hint" style="margin:10px 0 16px">${res.error ? esc(res.error) + ' ' : ''}TeamUp only lets you join a waitlist yourself, so connect your TeamUp account once: you sign in on TeamUp's own page, and from then on you can ${join ? 'join waitlists' : 'manage waitlists'} here.</p>
+    <button class="btn" type="button" style="width:100%;justify-content:center" data-connect>Connect TeamUp</button>
+    <a class="btn ghost" style="width:100%;justify-content:center;margin-top:10px" href="${esc(url)}" target="_blank" rel="noopener" data-go>${join ? 'Join on TeamUp instead' : 'Open the class on TeamUp'}</a>`
+    : `<p class="hint" style="margin:10px 0 16px">${res.error ? esc(res.error) + ' ' : ''}${join ? 'Join its waitlist on TeamUp: open the class, tap "View registration options", then join the waitlist. TeamUp lets you know if a place comes up.' : 'Open the class on TeamUp to leave its waitlist.'}</p>
+    <a class="btn" style="width:100%;justify-content:center" href="${esc(url)}" target="_blank" rel="noopener" data-go>${join ? 'Join the waitlist on TeamUp' : 'Open the class on TeamUp'}</a>`}
     <p class="hint" style="margin-top:14px">If you get a place, it shows here as booked.</p>`);
+  body.querySelector('[data-connect]')?.addEventListener('click', (e) => connectTeamup(e.target));
   body.addEventListener('click', (e) => { if (e.target.closest('[data-go]')) { burn.closeSheet(); setTimeout(() => { dropTT(); GEN++; openTab(TAB); }, 1500); } });
 }
 
@@ -785,6 +819,7 @@ async function accountTab() {
     <h3 class="grp">Membership</h3>
     <p>${ME.teamup_plan ? `${esc(ME.teamup_plan)}${ME.teamup_status ? ` · ${esc(ME.teamup_status)}` : ''}` : LINKED ? 'Not checked yet.' : 'TeamUp is not linked to this site yet, so your membership is not shown here.'}</p>
     ${LINKED ? '<div class="formrow"><button class="btn ghost sm" type="button" id="a-sync">Check my TeamUp membership</button></div>' : ''}
+    ${LINKED ? '<div id="a-tuc"></div>' : ''}
     <p class="hint">Signed in as ${esc(ME.email)}.</p></form>
     ${ME.demo ? '' : `<form class="panel" id="pw-form" novalidate style="max-width:560px;margin-top:18px">
       <h3 class="grp" style="margin-top:0">Change your password</h3>
@@ -822,6 +857,20 @@ async function accountTab() {
     try { await db.deleteMyAccount(); location.href = 'app.html?deleted'; }
     catch (ex) { e.target.disabled = false; flash(nice(ex.message)); }
   });
+  // Their own TeamUp sign-in: needed to join or leave waitlists from here.
+  if ($('#a-tuc')) db.teamupConnection().then((c) => {
+    const box = $('#a-tuc'); if (!box || !c?.ok || !c.configured) return;
+    box.innerHTML = `<h3 class="grp">TeamUp account</h3>${c.connected
+      ? `<p>Connected${c.email ? ` as <b>${esc(c.email)}</b>` : ''}. You can join and leave class waitlists here.</p>
+         <div class="formrow"><button class="ib" type="button" id="a-tu-off">Disconnect TeamUp</button></div>`
+      : `<p class="hint">Connect your TeamUp account to join class waitlists from here. You sign in on TeamUp's own page; this site never sees your TeamUp password.</p>
+         <div class="formrow"><button class="btn ghost sm" type="button" id="a-tu-on">Connect TeamUp</button></div>`}`;
+    $('#a-tu-on')?.addEventListener('click', (e) => connectTeamup(e.target));
+    $('#a-tu-off')?.addEventListener('click', async (e) => {
+      if (!armed(e.target)) return;
+      try { await db.teamupDisconnect(); flash('TeamUp disconnected. Your bookings and membership on TeamUp are not affected.'); accountTab(); } catch (ex) { flash(nice(ex.message), true); }
+    });
+  }).catch(() => {});
   $('#a-sync')?.addEventListener('click', async (e) => { e.target.disabled = true; const r = await db.teamup('sync'); ME = await db.me(); flash(r.message || (r.active ? 'Membership found.' : 'No active membership found for this email.')); accountTab(); });
 }
 

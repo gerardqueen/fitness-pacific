@@ -348,9 +348,24 @@ redirect URLs use the new address, and the dummy workouts are cleared. Apple Hea
 thread with its time (earlier replies are kept), and a New or Looking-at-it report becomes
 Answered, which takes it off the Open list. It stays under "Answered and closed" and All.
 
-**Waitlist (18 Dec):** a full TeamUp class shows "Full · N waiting" (TeamUp's waiting_count) and a
-Join waitlist button that opens the class on TeamUp, where the member joins its waitlist. Checked
-live: TeamUp refuses `join_waitlist` / `leave_waitlist` from our staff token ("As a staff
-member/manager… not allowed") and does not list waitlist places in attendances, so the site cannot
-add people to the waitlist or show who is on it. It never registers them instead, so a full class is
-never over-filled. The homepage marks full classes the same way.
+**Waitlist and Connect TeamUp (18 Dec):** TeamUp lets only the customer join or leave a waitlist
+(checked live: our business token gets "As a staff member/manager… not allowed"), so members connect
+their own TeamUp account once ("Connect TeamUp" on the Account tab, or from the waitlist sheet). They
+sign in on TeamUp's own page (OAuth 2 with PKCE); the site never sees their TeamUp password. The
+function keeps their tokens in `fp_teamup_links` (RLS on, no policies: server only), renews the 2-hour
+access token with the refresh token (TeamUp replaces it on every use; only one renewal can win), and
+calls `join_waitlist` / `leave_waitlist` as them (`TeamUp-Request-Mode: customer`). Waitlists joined
+here are kept in `fp_teamup_waitlist` to show "On the waitlist", because TeamUp's business API does not
+list waitlist places; a row goes when the class passes, they get a place, or nobody is waiting. Full
+classes show "Full · N waiting". Not connected (or not switched on yet): the sheet offers joining on
+TeamUp's page for the class. A full class is never booked over its limit.
+
+To switch it on (SQL `017_teamup_connect.sql` already run):
+1. TeamUp → Settings → Integrations → API Integration → create an API application ("Customer"
+   access, Read/Write) for the members area:
+   - Domain / website: `https://fitnesspacific.co.uk`
+   - OAuth return (redirect) URL: `https://zjjxomvzaotduyoavkxn.supabase.co/functions/v1/fp-teamup`
+2. Supabase → Edge Functions → Secrets: add `FP_TEAMUP_CLIENT_ID` and `FP_TEAMUP_CLIENT_SECRET` from
+   that application (paste them in yourself; never in chat, email or the repo).
+3. The Account tab then shows "TeamUp account · Connect TeamUp". Test: connect, join a full class's
+   waitlist, check it in TeamUp, leave it.

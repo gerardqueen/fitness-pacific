@@ -20,6 +20,10 @@
 //   book       → { event_id } registers them for that TeamUp class, or with no membership returns
 //                { pay: true, url } so they buy a drop-in on TeamUp's page for that class
 //   cancel     → { event_id } unregisters them
+//   waitlist / leave_waitlist → { event_id } joins or leaves a full class's waitlist as the member (their
+//                own TeamUp sign-in); not connected → { connect: true, url }
+//   connect_status / connect_start / disconnect → the member's own TeamUp sign-in ("Connect TeamUp");
+//                GET ?code&state is TeamUp sending them back after signing in
 //   roster     → coaches: { event_id } who is booked into a class, with any account photo here
 //   mark       → coaches: { attendance_id, present } marks attendance in TeamUp (best effort; the
 //                register is also saved in fp_attendance either way)
@@ -51,22 +55,53 @@ const TOKEN = (Deno.env.get('FP_TEAMUP_TOKEN') ?? '').trim().replace(/^(Token|Be
 const PROVIDER = Deno.env.get('FP_TEAMUP_PROVIDER') ?? '';
 const BASE = (Deno.env.get('FP_TEAMUP_BASE_URL') ?? 'https://goteamup.com').replace(/\/+$/, '');
 
+// "Connect TeamUp": members sign in on TeamUp's own page (OAuth 2 with PKCE) so the site can act as them
+// where TeamUp allows only the customer (waitlists). Needs a TeamUp API application (TeamUp → Settings →
+// Integrations) with this function's address as its redirect URL, and two secrets:
+//   FP_TEAMUP_CLIENT_ID      the application's Client ID
+//   FP_TEAMUP_CLIENT_SECRET  its Client Secret (kept here on the server only)
+// Redirect URL to give TeamUp: https://<project>.supabase.co/functions/v1/fp-teamup
+const CLIENT_ID = (Deno.env.get('FP_TEAMUP_CLIENT_ID') ?? '').trim();
+const CLIENT_SECRET = (Deno.env.get('FP_TEAMUP_CLIENT_SECRET') ?? '').trim();
+const REDIRECT = `${(Deno.env.get('SUPABASE_URL') ?? '').replace(/\/+$/, '')}/functions/v1/fp-teamup`;
+const APP_URL = Deno.env.get('FP_APP_URL') ?? 'https://fitnesspacific.co.uk/app.html';
+const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const randomToken = (n: number) => b64url(crypto.getRandomValues(new Uint8Array(n)));
+const pkceChallenge = async (verifier: string) => b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
+const jwtClaims = (t: string): any => { try { return JSON.parse(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch { return {}; } };
+const expiryOf = (t: string, expiresIn?: number) => new Date((jwtClaims(t).exp ? jwtClaims(t).exp * 1000 : Date.now() + (expiresIn ?? 7200) * 1000)).toISOString();
+async function oauthPost(path: string, body: Record<string, string>, form: boolean) {
+  const res = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' },
+    body: form ? new URLSearchParams(body).toString() : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.access_token) { const err: any = new Error(`TeamUp sign-in said ${res.status}`); err.status = res.status; throw err; }
+  return data;
+}
+const redirectTo = (result: string) => new Response(null, { status: 302, headers: { Location: `${APP_URL}?teamup=${result}`, 'Cache-Control': 'no-store' } });
+
 // TeamUp's docs have shown both "Bearer" and "Token" for M2M tokens: use Bearer, and if TeamUp refuses
 // it, try Token once and remember whichever worked.
 let SCHEME = 'Bearer';
-async function tu(path: string, init: { method?: string; body?: unknown } = {}, retried = false): Promise<any> {
+// init.as: a member's own TeamUp access token (from "Connect TeamUp"); the call is then made as that
+// customer, which TeamUp needs for waitlists. Without it the call uses the gym's business token.
+async function tu(path: string, init: { method?: string; body?: unknown; as?: string } = {}, retried = false): Promise<any> {
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 9000);
   try {
     const res = await fetch(`${BASE}${path}`, {
       method: init.method ?? 'GET', signal: ctl.signal,
       headers: {
-        Authorization: `${SCHEME} ${TOKEN}`, Accept: 'application/json', 'Content-Type': 'application/json',
-        'TeamUp-Request-Mode': 'provider', ...(PROVIDER ? { 'TeamUp-Provider-ID': PROVIDER } : {}),
+        Accept: 'application/json', 'Content-Type': 'application/json',
+        ...(init.as
+          ? { Authorization: `Bearer ${init.as}`, 'TeamUp-Request-Mode': 'customer', 'TeamUp-Provider-ID': PROVIDER || '88113' }
+          : { Authorization: `${SCHEME} ${TOKEN}`, 'TeamUp-Request-Mode': 'provider', ...(PROVIDER ? { 'TeamUp-Provider-ID': PROVIDER } : {}) }),
       },
       body: init.body ? JSON.stringify(init.body) : undefined,
     });
     const text = await res.text(); let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
-    if (res.status === 401 && !retried) { const was = SCHEME; SCHEME = SCHEME === 'Bearer' ? 'Token' : 'Bearer'; try { return await tu(path, init, true); } catch (e) { SCHEME = was; throw e; } }
+    if (res.status === 401 && !retried && !init.as) { const was = SCHEME; SCHEME = SCHEME === 'Bearer' ? 'Token' : 'Bearer'; try { return await tu(path, init, true); } catch (e) { SCHEME = was; throw e; } }
     if (!res.ok) {
       // TeamUp errors look like { type, code, message, field_errors: { customer: ['…'] } }; message is often empty.
       const fe = data?.field_errors && typeof data.field_errors === 'object' ? Object.values(data.field_errors).flat().join(' ') : '';
@@ -131,6 +166,42 @@ const isRef = (s: unknown) => /^[A-Za-z0-9_-]{1,40}$/.test(String(s ?? ''));
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+
+  // TeamUp sends the member back here after they sign in on TeamUp's page ("Connect TeamUp").
+  if (req.method === 'GET') {
+    const q = new URL(req.url).searchParams, code = q.get('code') ?? '', state = q.get('state') ?? '';
+    if (!code || !state || q.get('error')) return redirectTo(q.get('error') === 'access_denied' ? 'cancelled' : 'failed');
+    const sdb = createClient(Deno.env.get('SUPABASE_URL')!, (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_SECRET_KEY'))!);
+    try {
+      // One use only, and only for 15 minutes.
+      const { data: st } = await sdb.from('fp_teamup_oauth').delete().eq('state', state).select('user_id, verifier, created_at').maybeSingle();
+      if (!st || Date.now() - new Date(st.created_at).getTime() > 15 * 60e3) return redirectTo('expired');
+      const tok = await oauthPost('/api/v2/auth/oauth/token', {
+        grant_type: 'authorization_code', client_id: CLIENT_ID, ...(CLIENT_SECRET ? { client_secret: CLIENT_SECRET } : {}),
+        code, redirect_uri: REDIRECT, code_verifier: st.verifier,
+      }, true);
+      // Which TeamUp customer signed in: as a customer, the customers list holds their own record (and family).
+      const claims = jwtClaims(tok.access_token);
+      let cust: any = null;
+      try {
+        const mine = results(await tu('/api/v2/customers?page_size=10', { as: tok.access_token }));
+        cust = mine.find((c: any) => norm(c.email) && norm(c.email) === norm(claims.email)) ?? mine[0] ?? null;
+      } catch { /* keep the connection; the customer id is looked up again when needed */ }
+      const customerId = cust?.id != null ? String(cust.id) : null;
+      await sdb.from('fp_teamup_links').upsert({
+        user_id: st.user_id, customer_id: customerId, teamup_email: String(cust?.email ?? claims.email ?? '') || null,
+        access_token: tok.access_token, access_expires_at: expiryOf(tok.access_token, tok.expires_in),
+        refresh_token: tok.refresh_token, connected_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      });
+      // Their own sign-in says who they are in TeamUp: link the account to it unless someone else has it.
+      if (customerId) {
+        const { data: taken } = await sdb.from('fp_profiles').select('user_id').eq('teamup_id', customerId).neq('user_id', st.user_id).maybeSingle();
+        if (!taken) await sdb.from('fp_profiles').update({ teamup_id: customerId }).eq('user_id', st.user_id);
+      }
+      await sdb.from('fp_teamup_oauth').delete().lt('created_at', new Date(Date.now() - 15 * 60e3).toISOString());
+      return redirectTo('connected');
+    } catch { return redirectTo('failed'); }
+  }
   let body: any = {}; try { body = await req.json(); } catch { /* empty body */ }
   const action = String(body.action ?? 'status');
   if (action === 'status') return json({ linked: !!TOKEN });
@@ -212,6 +283,48 @@ Deno.serve(async (req) => {
       return json({ ok: true, name: personName(cust), plan: p.planName, active: p.has });
     }
 
+    // ---- "Connect TeamUp": the member's own TeamUp sign-in ----
+    // A fresh access token for this member, renewing it when it is within two minutes of expiring.
+    // TeamUp replaces the refresh token on every renewal, so only one renewal may win: the update only
+    // lands if the refresh token is still the one we read, otherwise the winner's token is used.
+    const memberToken = async (uid: string): Promise<{ token: string; customerId: string | null } | null> => {
+      const { data: link } = await db.from('fp_teamup_links').select('*').eq('user_id', uid).maybeSingle();
+      if (!link) return null;
+      if (link.access_token && new Date(link.access_expires_at).getTime() - Date.now() > 120e3) return { token: link.access_token, customerId: link.customer_id };
+      try {
+        const t = await oauthPost('/api/v2/auth/refresh_access_token', { refresh_token: link.refresh_token }, false);
+        const { data: won } = await db.from('fp_teamup_links').update({
+          access_token: t.access_token, access_expires_at: expiryOf(t.access_token, t.expires_in),
+          refresh_token: t.refresh_token ?? link.refresh_token, updated_at: new Date().toISOString(),
+        }).eq('user_id', uid).eq('refresh_token', link.refresh_token).select('access_token').maybeSingle();
+        if (won) return { token: t.access_token, customerId: link.customer_id };
+        const { data: again } = await db.from('fp_teamup_links').select('access_token, customer_id').eq('user_id', uid).maybeSingle();
+        return again?.access_token ? { token: again.access_token, customerId: again.customer_id } : null;
+      } catch (e) {
+        // TeamUp no longer accepts it (signed out, password changed, access removed): they connect again.
+        if ((e as any).status === 400 || (e as any).status === 401) await db.from('fp_teamup_links').delete().eq('user_id', uid).eq('refresh_token', link.refresh_token);
+        return null;
+      }
+    };
+    if (action === 'connect_status') {
+      const { data: link } = await db.from('fp_teamup_links').select('teamup_email, connected_at').eq('user_id', user.id).maybeSingle();
+      return json({ ok: true, configured: !!CLIENT_ID, connected: !!link, email: link?.teamup_email ?? null, since: link?.connected_at ?? null });
+    }
+    if (action === 'connect_start') {
+      if (!CLIENT_ID) return json({ ok: false, error: 'Connecting TeamUp accounts is not switched on yet.' });
+      const state = randomToken(32), verifier = randomToken(64);
+      const { error } = await db.from('fp_teamup_oauth').insert({ state, user_id: user.id, verifier });
+      if (error) return json({ ok: false, error: 'Could not start the TeamUp sign-in. Try again.' });
+      const u = new URL(`${BASE}/api/v2/auth/oauth/authorize`);
+      for (const [k, v] of Object.entries({ client_id: CLIENT_ID, redirect_uri: REDIRECT, response_type: 'code', scope: 'read_write', state, code_challenge: await pkceChallenge(verifier), code_challenge_method: 'S256', login_hint: user.email! })) u.searchParams.set(k, v);
+      return json({ ok: true, url: u.toString() });
+    }
+    if (action === 'disconnect') {
+      await db.from('fp_teamup_links').delete().eq('user_id', user.id);
+      await db.from('fp_teamup_waitlist').delete().eq('user_id', user.id);
+      return json({ ok: true });
+    }
+
     if (action === 'sync') {
       const cid = await findCustomer();
       if (!cid) {
@@ -245,6 +358,17 @@ Deno.serve(async (req) => {
           if (/wait/i.test(st)) waiting.add(ev);
           else if (isBooked(st)) mine.add(ev);
         }
+      }
+      // Waitlists joined through the site (TeamUp's business API does not list them). A row goes once
+      // the class has passed, or when nobody is waiting any more (they got a place or left on TeamUp).
+      const { data: wl } = await db.from('fp_teamup_waitlist').select('event_id, event_day').eq('user_id', user.id);
+      const byId = new Map(events.map((e) => [String(e.id), e]));
+      const today = londonDay(new Date().toISOString());
+      for (const w of wl ?? []) {
+        const e = byId.get(String(w.event_id));
+        const stale = (w.event_day && w.event_day < today) || (e && (mine.has(String(e.id)) || num(e.waiting_count) === 0));
+        if (stale) await db.from('fp_teamup_waitlist').delete().eq('user_id', user.id).eq('event_id', w.event_id);
+        else if (e) waiting.add(String(e.id));
       }
       return json({
         linked: true, ok: true, matched: !!cid,
@@ -288,6 +412,31 @@ Deno.serve(async (req) => {
         }
       }
       return payInstead(/purchase/i.test(refused) || !refused ? 'Your membership does not cover this class, so it is a drop-in.' : refused);
+    }
+
+    // Waitlists. TeamUp lets only the customer join or leave one (a business token gets "As a staff
+    // member/manager… not allowed"), so this uses the member's own TeamUp sign-in. Not connected: the app
+    // offers "Connect TeamUp", or joining on TeamUp's page for the class. Never registers them instead,
+    // so a full class is never over-filled.
+    if (action === 'waitlist' || action === 'leave_waitlist') {
+      const ev = String(body.event_id ?? ''), join = action === 'waitlist';
+      if (!isRef(ev)) return json({ ok: false, error: 'Missing class.' });
+      let event: any = null; try { event = await tu(`/api/v2/events/${ev}`); } catch { /* still try */ }
+      const url = classUrl(event) || `${SHOP}c/schedule`;
+      const me = await memberToken(user.id);
+      if (!me) return json({ ok: false, connect: true, configured: !!CLIENT_ID, url });
+      try {
+        await tu(`/api/v2/events/${ev}/${join ? 'join_waitlist' : 'leave_waitlist'}`, { method: 'POST', body: me.customerId ? { customer: /^\d+$/.test(me.customerId) ? Number(me.customerId) : me.customerId } : {}, as: me.token });
+      } catch (e) {
+        const st = (e as any).status, why = String((e as any).why || '');
+        if (st === 401) { await db.from('fp_teamup_links').delete().eq('user_id', user.id); return json({ ok: false, connect: true, configured: !!CLIENT_ID, url, error: 'Your TeamUp connection has expired. Connect again.' }); }
+        if (!join && /not.*(on|in).*wait|no.*wait/i.test(why)) { await db.from('fp_teamup_waitlist').delete().eq('user_id', user.id).eq('event_id', ev); return json({ ok: true, waitlist: false }); }
+        if (st && st >= 400 && st < 500) return json({ ok: false, external: true, url, error: why || 'TeamUp did not accept that.' });
+        throw e;
+      }
+      if (join) await db.from('fp_teamup_waitlist').upsert({ user_id: user.id, event_id: ev, event_day: startOf(event ?? {}) ? londonDay(startOf(event)) : null });
+      else await db.from('fp_teamup_waitlist').delete().eq('user_id', user.id).eq('event_id', ev);
+      return json({ ok: true, waitlist: join });
     }
 
     const isCoach = isAdmin || (profile.role === 'coach' && profile.status === 'active');
