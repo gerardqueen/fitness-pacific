@@ -44,7 +44,9 @@ function draw(site) {
 
 function drawWeek() {
   const has7 = LIVE ? LIVE[7]?.length : SITE.classes.some((c) => c.day === 7);
-  const used = [1, 2, 3, 4, 5, 6, 7].filter((d) => d <= 6 || has7);
+  // Live: the next seven days in date order, starting today. Saved timetable: Monday to Sunday.
+  const used = LIVE ? Object.keys(LIVE.dates).map(Number).sort((a, b) => LIVE.dates[a].localeCompare(LIVE.dates[b]))
+    : [1, 2, 3, 4, 5, 6, 7].filter((d) => d <= 6 || has7);
   if (!used.includes(DAY)) DAY = 1;
   $('#daytabs').innerHTML = used.map((d) => `<button type="button" data-day="${d}" aria-pressed="${d === DAY}">${DAYS[d - 1].slice(0, 3)}</button>`).join('');
   $('#week').style.setProperty('--cols', used.length);
