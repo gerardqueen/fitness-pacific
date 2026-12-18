@@ -42,18 +42,22 @@ const TOKEN = (Deno.env.get('FP_TEAMUP_TOKEN') ?? '').trim().replace(/^(Token|Be
 const PROVIDER = Deno.env.get('FP_TEAMUP_PROVIDER') ?? '';
 const BASE = (Deno.env.get('FP_TEAMUP_BASE_URL') ?? 'https://goteamup.com').replace(/\/+$/, '');
 
-async function tu(path: string, init: { method?: string; body?: unknown } = {}) {
+// TeamUp's docs have shown both "Bearer" and "Token" for M2M tokens: use Bearer, and if TeamUp refuses
+// it, try Token once and remember whichever worked.
+let SCHEME = 'Bearer';
+async function tu(path: string, init: { method?: string; body?: unknown } = {}, retried = false): Promise<any> {
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 9000);
   try {
     const res = await fetch(`${BASE}${path}`, {
       method: init.method ?? 'GET', signal: ctl.signal,
       headers: {
-        Authorization: `Token ${TOKEN}`, Accept: 'application/json', 'Content-Type': 'application/json', // TeamUp: M2M tokens use "Token", not "Bearer"
+        Authorization: `${SCHEME} ${TOKEN}`, Accept: 'application/json', 'Content-Type': 'application/json',
         'TeamUp-Request-Mode': 'provider', ...(PROVIDER ? { 'TeamUp-Provider-ID': PROVIDER } : {}),
       },
       body: init.body ? JSON.stringify(init.body) : undefined,
     });
     const text = await res.text(); let data: any = null; try { data = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
+    if (res.status === 401 && !retried) { const was = SCHEME; SCHEME = SCHEME === 'Bearer' ? 'Token' : 'Bearer'; try { return await tu(path, init, true); } catch (e) { SCHEME = was; throw e; } }
     if (!res.ok) {
       const why = data?.detail ?? data?.message ?? data?.error ?? (Array.isArray(data?.non_field_errors) ? data.non_field_errors.join(' ') : '');
       throw new Error(`TeamUp said ${res.status}${why ? `: ${why}` : ''}`);
