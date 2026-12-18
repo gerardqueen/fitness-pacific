@@ -31,8 +31,8 @@
 // Checked against live TeamUp (18 Dec 2026): events filter with start_gte/start_lte (local time) and
 // expand=instructors; customers search with query= (email= is ignored); attendances and
 // customer_memberships filter with event= / customer= (both together work too). Attendances list
-// oldest first. POST /events/:id/register takes { customer } (checked with a customer that does not
-// exist: TeamUp names the field it wants); a member with no live membership is sent to the class's
+// oldest first. POST /events/:id/register takes { customer, customer_membership } (checked with ids that
+// do not exist: TeamUp names both fields; without customer_membership it says "Purchase is required"); a member with no live membership is sent to the class's
 // TeamUp page to pay for a drop-in. Fields are still read tolerantly; "inspect" shows raw samples.
 // Failures come back as readable messages, and nothing is shown as booked unless TeamUp says so.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
@@ -174,9 +174,9 @@ Deno.serve(async (req) => {
     };
 
     // The membership to show for a TeamUp customer: their live one, or failing that their latest.
+    const isLive = (m: any) => (m.is_active === true || m.active === true || /^(active|current|ongoing)$/i.test(String(m.status ?? ''))) && !m.active_hold;
     const planFor = async (cid: string) => {
       const ms = await memberships(cid);
-      const isLive = (m: any) => m.is_active === true || m.active === true || /^(active|current|ongoing)$/i.test(String(m.status ?? ''));
       const live = ms.filter(isLive), plan = live[0] ?? ms[0];
       const planName = plan ? String(first(plan.membership?.name, plan.membership_name, plan.name, plan.title, 'Membership')) : null;
       return { has: live.length > 0, planName, status: live.length ? 'active' : ms.length ? (norm(plan?.status) || 'not active') : 'no membership' };
@@ -267,17 +267,23 @@ Deno.serve(async (req) => {
         let url = SHOP; try { url = classUrl(await tu(`/api/v2/events/${ev}`)) || SHOP; } catch { /* use the shop */ }
         return json({ ok: false, pay: true, url, error: why });
       };
-      const plan = await planFor(cid).catch(() => null);
-      if (plan && !plan.has) return payInstead('You have no live membership in TeamUp, so this class is booked as a drop-in.');
-      try {
-        const r = await tu(`/api/v2/events/${ev}/register`, { method: 'POST', body: { customer } });
-        return json({ ok: true, booked: true, waitlist: /wait/i.test(String(r?.status ?? '')) });
-      } catch (e) {
-        const st = (e as any).status;
-        // 400 / 402 / 403: TeamUp refused for this customer (no credits left, membership does not cover the class…).
-        if (st === 400 || st === 402 || st === 403) return payInstead(String((e as any).why || 'TeamUp needs a payment for this class.'));
-        throw e;
+      // TeamUp only books against a membership it is told about: without customer_membership it answers
+      // "Purchase is required", even for someone on Unlimited. Try each of their live memberships in turn.
+      const live = (await memberships(cid).catch(() => [])).filter(isLive);
+      if (!live.length) return payInstead('You have no live membership in TeamUp, so this class is a drop-in.');
+      let refused = '';
+      for (const m of live) {
+        try {
+          const r = await tu(`/api/v2/events/${ev}/register`, { method: 'POST', body: { customer, customer_membership: Number(m.id) || m.id } });
+          return json({ ok: true, booked: true, waitlist: /wait/i.test(String(r?.status ?? '')) });
+        } catch (e) {
+          const st = (e as any).status;
+          // 400 / 402 / 403: TeamUp refused with this membership (does not cover the class, no classes left…).
+          if (st !== 400 && st !== 402 && st !== 403) throw e;
+          refused = String((e as any).why || '');
+        }
       }
+      return payInstead(/purchase/i.test(refused) || !refused ? 'Your membership does not cover this class, so it is a drop-in.' : refused);
     }
 
     const isCoach = isAdmin || (profile.role === 'coach' && profile.status === 'active');

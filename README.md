@@ -199,8 +199,9 @@ holds 3-a-week members to 3 sessions when the booking comes through the site.
 Booking (fixed 18 Dec): a member's TeamUp bookings list oldest first (regulars have 900 to 3,300),
 so the app reads the newest two pages; before, it read the oldest 400 and never saw a new booking,
 which looked like "nothing happens". Book shows "Booking…", ticks the class straight away, and the
-message is a toast at the bottom of the screen. `POST /events/:id/register {customer}` is the right
-call (TeamUp's own errors confirm the field). With no live membership, or if TeamUp refuses (no
+message is a toast at the bottom of the screen. `POST /events/:id/register {customer, customer_membership}`:
+without `customer_membership` TeamUp answers "Purchase is required" even for Unlimited members, so
+the app sends each of the member's live memberships in turn (checked with ids that do not exist). With no live membership, or if TeamUp refuses (no
 classes left), the member gets a "Book as a drop-in" sheet that opens TeamUp's page for that class,
 where TeamUp takes the £8 with the card it holds.
 
