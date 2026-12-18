@@ -676,3 +676,4 @@ a.slot.live:hover,a.slot.live:focus-visible{border-color:var(--chalk);transform:
 .fb-msg span{font-size:13px;color:var(--mute)}
 .fb-msg p{margin:2px 0 0;white-space:pre-wrap;color:var(--text)}
 .fb-row.done{opacity:.8}
+.btn.wl{border-color:#6aa9ff;color:#6aa9ff;white-space:nowrap}

@@ -20,6 +20,8 @@
 //   book       → { event_id } registers them for that TeamUp class, or with no membership returns
 //                { pay: true, url } so they buy a drop-in on TeamUp's page for that class
 //   cancel     → { event_id } unregisters them
+//   waitlist / leave_waitlist → { event_id } joins or leaves a full class's waitlist, or returns
+//                { external: true, url } to do it on TeamUp's page for that class
 //   roster     → coaches: { event_id } who is booked into a class, with any account photo here
 //   mark       → coaches: { attendance_id, present } marks attendance in TeamUp (best effort; the
 //                register is also saved in fp_attendance either way)
@@ -286,6 +288,32 @@ Deno.serve(async (req) => {
         }
       }
       return payInstead(/purchase/i.test(refused) || !refused ? 'Your membership does not cover this class, so it is a drop-in.' : refused);
+    }
+
+    // Waitlist for a full class. TeamUp's reference has POST /events/:id/join_waitlist and leave_waitlist.
+    // If TeamUp will not take it through this link, the member is sent to the class on TeamUp, which has
+    // its own "Join waitlist". Never registers them instead, so a full class is never over-filled.
+    if (action === 'waitlist' || action === 'leave_waitlist') {
+      const ev = String(body.event_id ?? '');
+      if (!isRef(ev)) return json({ ok: false, error: 'Missing class.' });
+      const cid = await findCustomer();
+      if (!cid) return json({ ok: false, error: 'Your account is not matched to TeamUp yet. Check your membership on the Account tab first.' });
+      const customer = /^\d+$/.test(cid) ? Number(cid) : cid;
+      const onTeamup = async (why: string) => {
+        let url = SHOP; try { url = classUrl(await tu(`/api/v2/events/${ev}`)) || SHOP; } catch { /* use the shop */ }
+        return json({ ok: false, external: true, url, error: why });
+      };
+      try {
+        await tu(`/api/v2/events/${ev}/${action === 'waitlist' ? 'join_waitlist' : 'leave_waitlist'}`, { method: 'POST', body: { customer } });
+        return json({ ok: true, waitlist: action === 'waitlist' });
+      } catch (e) {
+        const st = (e as any).status;
+        if (action === 'leave_waitlist') {
+          try { await tu(`/api/v2/events/${ev}/unregister`, { method: 'POST', body: { customer } }); return json({ ok: true, waitlist: false }); } catch { /* fall through */ }
+        }
+        if (st && st >= 400 && st < 500) return onTeamup(String((e as any).why || ''));
+        throw e;
+      }
     }
 
     const isCoach = isAdmin || (profile.role === 'coach' && profile.status === 'active');

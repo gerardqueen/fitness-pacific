@@ -347,3 +347,10 @@ redirect URLs use the new address, and the dummy workouts are cleared. Apple Hea
 **Feedback replies (016_feedback_thread.sql):** each reply an admin saves is added to the report's
 thread with its time (earlier replies are kept), and a New or Looking-at-it report becomes
 Answered, which takes it off the Open list. It stays under "Answered and closed" and All.
+
+**Waitlist (18 Dec):** a full TeamUp class shows "Full · waitlist open" and a Join waitlist button;
+someone on it sees "On the waitlist" and Leave waitlist. `fp-teamup` actions `waitlist` /
+`leave_waitlist` call TeamUp's `POST /events/:id/join_waitlist` / `leave_waitlist`. TeamUp's
+reference says providers have no access to join_waitlist, so if TeamUp refuses, the member gets a
+sheet that opens the class on TeamUp to join its waitlist there. It never registers them instead, so
+a full class is never over-filled. The homepage marks full classes "Full · waitlist".
