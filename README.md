@@ -188,7 +188,8 @@ A session marked **Tracked** lets members record a score. Each member chooses, p
 whether it goes on the leaderboard; unshared scores are visible only to them.
 
 **TeamUp:** a TeamUp Owner or Admin creates a machine-to-machine token (Settings →
-Integrations → API Integration → M2M Tokens) and saves it as the Supabase secret
+Integrations → API Integration → Get started → Create API integration, then its M2M token)
+and saves it as the Supabase secret
 `FP_TEAMUP_TOKEN`. Until then bookings in the portal are previews and hold no place.
 The live TeamUp calls have not been tested yet; test them with the first real token.
 

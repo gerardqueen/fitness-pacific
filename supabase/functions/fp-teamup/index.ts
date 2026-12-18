@@ -4,8 +4,8 @@
 //
 // Until the gym adds its TeamUp token this answers { linked: false } and the app shows the
 // website timetable with preview bookings. To switch it on, a TeamUp Owner or Admin creates a
-// machine-to-machine token (TeamUp → Settings → Integrations → API Integration → Options →
-// View and Update Applications → M2M Tokens → Add) and saves it as the secret FP_TEAMUP_TOKEN
+// machine-to-machine token (TeamUp → Settings → Integrations → API Integration → Get started →
+// Create API integration, then its M2M token) and saves it as the secret FP_TEAMUP_TOKEN
 // (Supabase → Edge Functions → Secrets). Never put it in the repo.
 //   FP_TEAMUP_TOKEN     the M2M token (opaque, no dots; acts as the business with admin rights)
 //   FP_TEAMUP_PROVIDER  optional TeamUp business id (88113), sent as TeamUp-Provider-ID
