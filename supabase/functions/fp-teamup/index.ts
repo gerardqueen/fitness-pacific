@@ -221,6 +221,20 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    // Temporary (Dec 2026): admins only. Tries each way of sending the token and reports TeamUp's answer,
+    // plus a short fingerprint of the saved token (never the token) to check it was pasted exactly.
+    if (action === 'probe') {
+      if (!isAdmin) return json({ ok: false, error: 'Admins only.' }, 403);
+      const tries: Record<string, string> = {};
+      for (const host of ['https://goteamup.com']) for (const scheme of ['Bearer', 'Token']) for (const mode of ['provider', '']) for (const prov of ['', '88113']) {
+        const h: Record<string, string> = { Authorization: scheme + ' ' + TOKEN, Accept: 'application/json' };
+        if (mode) h['TeamUp-Request-Mode'] = mode; if (prov) h['TeamUp-Provider-ID'] = prov;
+        const key = [host.replace('https://', ''), scheme, mode || 'no-mode', prov || 'no-provider'].join(' | ');
+        try { const r = await fetch(host + '/api/v2/events?page_size=1', { headers: h }); const t = await r.text(); tries[key] = r.status + ' ' + t.slice(0, 90).replace(/\s+/g, ' '); } catch (e) { tries[key] = 'fetch failed: ' + (e as Error).message.slice(0, 60); }
+      }
+      const dig = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(TOKEN)))).map((b) => b.toString(16).padStart(2, '0')).join('');
+      return json({ ok: true, fingerprint: dig.slice(0, 16), tries });
+    }
     if (action === 'inspect') {
       if (!isAdmin) return json({ ok: false, error: 'Admins only.' }, 403);
       const cut = (v: unknown) => JSON.stringify(v ?? null).slice(0, 2500);
