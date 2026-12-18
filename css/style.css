@@ -51,6 +51,9 @@ h2{font-size:clamp(28px,3.6vw,42px);line-height:1.1}
 /* header */
 .head{position:sticky;top:0;z-index:10;background:rgba(12,12,13,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
 .head-in{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:64px}
+/* Members login: always visible, top right, after the menu */
+.members-login{order:3}
+.head-in .brand{margin-right:auto}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;font:400 20px/1 var(--display);letter-spacing:.8px;text-transform:uppercase}
 .brand img{height:46px;width:auto}
 .foot .brand img{height:40px}
@@ -209,7 +212,8 @@ textarea{resize:vertical;line-height:1.5}
   .hero-art.photo img{width:100%;aspect-ratio:16/10}
   .band{padding:52px 0}
   .split .panel{position:static}
-  .menu-btn{display:block}
+  .menu-btn{display:block;order:2}
+  .members-login{padding:9px 12px;font-size:14px}
   .nav{display:none;position:absolute;left:0;right:0;top:100%;background:var(--ink);border-bottom:1px solid var(--line);flex-direction:column;align-items:stretch;gap:0;padding:8px 20px 18px}
   .nav.open{display:flex}
   .nav a:not(.btn){padding:14px 0;border-bottom:1px solid var(--line);font-size:18px}
@@ -604,3 +608,5 @@ ul.plain li{margin:4px 0}
 details.del{margin-top:10px}
 details.del>summary{cursor:pointer;color:var(--stop);font-weight:600}
 details.del p{margin:10px 0}
+@media (max-width:440px){.head-in{gap:8px}.head-in .brand span{font-size:15px}.menu-btn{padding:8px 9px;font-size:13px}.members-login{padding:8px 9px;font-size:13px;letter-spacing:.8px}}
+@media (max-width:440px){.head-in .brand small{display:none}}
