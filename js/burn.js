@@ -214,7 +214,7 @@ async function healthAction(b) {
 }
 
 // ---------- The add-food sheet ----------
-function sheet(title, body) {
+export function sheet(title, body) {
   closeSheet();
   const el = document.createElement('div');
   el.className = 'sheetwrap'; el.id = 'sheet';
@@ -223,7 +223,7 @@ function sheet(title, body) {
   el.addEventListener('click', (e) => { if (e.target === el || e.target.closest('[data-close]')) closeSheet(); });
   return $('.sbody', el);
 }
-function closeSheet() { $('#sheet')?.remove(); document.documentElement.classList.remove('noscroll'); }
+export function closeSheet() { $('#sheet')?.remove(); document.documentElement.classList.remove('noscroll'); }
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeSheet(); });
 
 // SAVED: the member's favourites and saved meals, refreshed each time the Nutrition tab draws.

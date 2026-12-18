@@ -691,3 +691,64 @@ export async function saveBurnConfig(cfg) {
   if (DEMO) { const s = demoFood(); Object.assign(s.food.config, cfg); return dsave(s); }
   const c = await client(); must(await c.from('fp_burn_config').update({ ...cfg, updated_at: new Date().toISOString() }).eq('id', 1));
 }
+
+// ---------- Beta feedback ----------
+// supabase/014_feedback.sql. Members send one bug or one suggestion at a time, with an optional
+// screenshot in the private fp-feedback bucket; admins set a status and can reply.
+export const FEEDBACK_STATUS = { new: 'New', looking: 'Looking at it', planned: 'Planned', fixed: 'Fixed', wontfix: "Won't do" };
+function demoFeedback() {
+  const s = demo();
+  if (!s.feedback) {
+    s.feedback = [
+      { id: 'f1', user_id: 'u1', name: 'Eilidh S.', email: 'eilidhs@example.com', kind: 'bug', area: 'Leaderboard', severity: 'annoying', body: 'My partner\'s name got cut off on the leaderboard on my phone.', context: { device: 'iPhone', browser: 'Safari', mode: 'Home Screen', tab: 'Training', screen: '390×844' }, status: 'looking', reply: 'Thanks, looking at it this week.', created_at: new Date(Date.now() - 2 * 864e5).toISOString(), updated_at: new Date(Date.now() - 864e5).toISOString() },
+      { id: 'f2', user_id: 'u3', name: 'Isla K.', email: 'islak@example.com', kind: 'idea', area: 'PBs', severity: null, body: 'Could PBs show a little graph of how they\'ve gone up?', context: { device: 'Android', browser: 'Chrome', mode: 'Browser', tab: 'PBs', screen: '412×915' }, status: 'new', reply: null, created_at: new Date(Date.now() - 3 * 36e5).toISOString() },
+    ];
+    dsave(s);
+  }
+  return s;
+}
+export async function sendFeedback({ kind, area, severity, body, file, context }) {
+  if (DEMO) {
+    const s = demoFeedback();
+    s.feedback.unshift({ id: uid(), user_id: 'me', name: s.portal.me.name, email: 'you@example.com', kind, area, severity: kind === 'bug' ? severity : null, body, context, status: 'new', reply: null, created_at: new Date().toISOString(), screenshot: file ? 'demo' : null });
+    return dsave(s);
+  }
+  const c = await client();
+  let screenshot = null;
+  if (file) {
+    const { blob } = await compress(file, 1600, 0.8);
+    const path = `${ME.user_id}/${uid()}.jpg`;
+    must(await c.storage.from('fp-feedback').upload(path, blob, { contentType: 'image/jpeg' }));
+    screenshot = path;
+  }
+  must(await c.from('fp_feedback').insert({ kind, area, severity: kind === 'bug' ? severity : null, body, screenshot, context }));
+  c.functions.invoke('fp-feedback-alert', { body: {} }).catch(() => {}); // emails Ged; never holds the member up
+}
+export async function myFeedback() {
+  if (DEMO) return demoFeedback().feedback.filter((f) => f.user_id === 'me');
+  const c = await client();
+  return must(await c.from('fp_feedback').select('id,kind,area,severity,body,status,reply,created_at,updated_at').eq('user_id', ME.user_id).order('created_at', { ascending: false }).limit(30));
+}
+export async function allFeedback() {
+  if (DEMO) return demoFeedback().feedback.map((f) => ({ ...f }));
+  const c = await client();
+  return must(await c.from('fp_feedback').select('*').order('created_at', { ascending: false }).limit(500));
+}
+export async function setFeedback(id, status, reply) {
+  if (DEMO) { const s = demoFeedback(); Object.assign(s.feedback.find((f) => f.id === id), { status, reply: reply || null, updated_at: new Date().toISOString() }); return dsave(s); }
+  const c = await client();
+  must(await c.from('fp_feedback').update({ status, reply: reply || null }).eq('id', id));
+}
+export async function deleteFeedback(row) {
+  if (DEMO) { const s = demoFeedback(); s.feedback = s.feedback.filter((f) => f.id !== row.id); return dsave(s); }
+  const c = await client();
+  if (row.screenshot) await c.storage.from('fp-feedback').remove([row.screenshot]).catch(() => {});
+  must(await c.from('fp_feedback').delete().eq('id', row.id));
+}
+/** A link to a report's screenshot that works for 10 minutes (the bucket is private). */
+export async function feedbackShot(path) {
+  if (DEMO || !path) return '';
+  const c = await client();
+  const { data } = await c.storage.from('fp-feedback').createSignedUrl(path, 600);
+  return data?.signedUrl || '';
+}

@@ -248,6 +248,23 @@ Demo: `app.html?demo=member&app&teamup` shows the app with TeamUp simulated.
   tied to it; the photo is removed from storage first. Website admins can't delete themselves here.
 - All of this needs `supabase/012_privacy.sql`. Until it has been run, consent isn't asked for and nothing breaks.
 
+## Beta feedback
+
+Members tap **Feedback** (orange, top right of the members area) to send one bug or one idea at a time:
+bug or idea, which part (the tab they're on is picked for them), how bad (bugs only), what happened, and an
+optional screenshot. Their device, iOS/Android version, browser, Home Screen or browser, screen size, tab and
+`VERSION` (top of `js/feedback.js`; bump it per release) are added automatically. Under "Your reports" they
+see the status and any reply.
+
+Admins get a **Feedback** tab (website only, with a count of new reports): filter by open, stopping people,
+bugs, ideas or all; set the status (New, Looking at it, Planned, Fixed, Won't do) and a reply; view the
+screenshot; delete; and download everything as CSV. Each new report is emailed to Ged by `fp-feedback-alert`
+(to `FP_FEEDBACK_TO`, or `FP_ALERT_TO` if that isn't set), with reply-to set to the member.
+
+Database: `supabase/014_feedback.sql` (who sent it is taken from their account, members only see their own,
+only admins can change status or reply). Screenshots go in the private `fp-feedback` bucket; admins see them
+through 10-minute links.
+
 ## Instagram strip on the homepage
 
 The homepage shows the gym's latest Instagram posts and reels as a slowly rolling strip ("Life at the gym",

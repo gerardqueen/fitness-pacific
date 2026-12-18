@@ -7,6 +7,7 @@ import { DAYS } from './defaults.js';
 import { APP, NATIVE, STANDALONE, SITE_PAGE } from './config.js';
 import * as burn from './burn.js';
 import * as health from './health.js';
+import * as fb from './feedback.js';
 
 if (APP) document.documentElement.classList.add('appmode');
 
@@ -101,6 +102,7 @@ async function boot() {
   $('#signout').hidden = !!ME.demo; $('#signout').onclick = signOut;
   if (ME.status !== 'active') return showWait();
   show('#app-view');
+  $('#fb-open').hidden = false; $('#fb-open').onclick = () => fb.open();
   $('#site-link').hidden = APP || ME.role !== 'admin'; if (ME.demo) $('#site-link').href = 'admin.html?demo';
   $('#demo-banner').hidden = !ME.demo;
   if (ME.demo) $('#demo-banner').innerHTML = `Demo mode: you are looking at the ${esc(ME.role)} view. Nothing is saved outside this browser. Switch to ${['member', 'coach', 'admin'].filter((r) => r !== ME.role).map((r) => `<a href="?demo=${r}">${r}</a>`).join(' or ')}.`;
@@ -228,18 +230,18 @@ $('#reset-form').addEventListener('submit', async (e) => {
 });
 
 // ---------- Tabs ----------
-let TAB = 'training', WEEK = monday(), DAY = iso(new Date()), EDIT = null, PENDING = 0;
+let TAB = 'training', WEEK = monday(), DAY = iso(new Date()), EDIT = null, PENDING = 0, FB_NEW = 0;
 function tabList() {
   const t = [['training', 'Training'], ...(NUTRITION ? [['food', 'Nutrition']] : []), ...(APP ? [] : [['book', 'Book']])];
   if (isCoach()) t.push(['register', 'Register']);
   t.push(['pbs', 'PBs']);
   if (isStaff()) t.push(['programming', 'Programming'], ['burn', 'The Burn']);
-  if (!APP && ME.role === 'admin') t.push(['people', 'People'], ['programmes', 'Programmes']);
+  if (!APP && ME.role === 'admin') t.push(['people', 'People'], ['programmes', 'Programmes'], ['feedback', 'Feedback']);
   t.push(['account', 'Account']);
   return t;
 }
 function drawTabs() {
-  $('#tabs').innerHTML = tabList().map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === TAB ? 'active' : ''}">${l}${k === 'people' && PENDING ? `<span class="count">${PENDING}</span>` : ''}</button>`).join('');
+  $('#tabs').innerHTML = tabList().map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === TAB ? 'active' : ''}">${l}${k === 'people' && PENDING ? `<span class="count">${PENDING}</span>` : ''}${k === 'feedback' && FB_NEW ? `<span class="count">${FB_NEW}</span>` : ''}</button>`).join('');
 }
 $('#tabs').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { EDIT = null; openTab(b.dataset.tab); } };
 function flash(msg) { const f = $('#flash'); f.textContent = msg; f.hidden = false; clearTimeout(flash.t); flash.t = setTimeout(() => (f.hidden = true), 5000); }
@@ -251,15 +253,17 @@ async function openTab(k) {
   TAB = k; drawTabs();
   $('#hello').textContent = Object.fromEntries(tabList())[k];
   const pane = $('#pane'); pane.onclick = null; if (!pane.children.length) pane.innerHTML = '<p class="hint">Loading…</p>';
-  try { await ({ training: trainingTab, book: bookTab, pbs: pbsTab, programming: programmingTab, people: peopleTab, programmes: programmesTab, account: accountTab, register: registerTab, food: burn.foodTab, burn: burn.burnTab }[k])(); }
+  try { await ({ training: trainingTab, book: bookTab, pbs: pbsTab, programming: programmingTab, people: peopleTab, programmes: programmesTab, account: accountTab, register: registerTab, food: burn.foodTab, burn: burn.burnTab, feedback: fb.adminTab }[k])(); }
   catch (e) { pane.innerHTML = `<p class="error">${esc(nice(e.message))}</p>`; }
   if (!APP && ME.role === 'admin' && k !== 'people') db.people().then((p) => { PENDING = p.filter((x) => x.status === 'pending').length; drawTabs(); }).catch(() => {});
+  if (!APP && ME.role === 'admin') fb.newCount().then((n) => { FB_NEW = n; drawTabs(); }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible' && ME && !ME.demo) auth.touchSeen(); // coming back counts as a visit
   if (document.visibilityState === 'visible' && NUTRITION && health.isOn()) health.sync().then((n) => { if (n && TAB === 'food') openTab('food'); }).catch(() => {});
 });
 burn.init({ flash: (m) => flash(m), nice: (m) => nice(m), armed: (b) => armed(b), gen: () => GEN, me: () => ME, tracks: () => TRACKS });
+fb.init({ flash: (m) => flash(m), nice: (m) => nice(m), armed: (b) => armed(b), tabs: () => tabList(), tab: () => TAB });
 function armed(btn) {
   if (btn.classList.contains('armed')) return true;
   btn.classList.add('armed'); btn.dataset.label = btn.textContent; btn.textContent = 'Sure?';

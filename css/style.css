@@ -631,3 +631,29 @@ details.del p{margin:10px 0}
   .insta-track li[aria-hidden]{display:none}
   .insta-track li{scroll-snap-align:start}
 }
+
+/* Beta feedback */
+.fb-btn{background:transparent;border:1px solid var(--gold);color:var(--gold)}
+.fb-btn:hover{background:var(--gold);color:#fff}
+.fb-mine{display:grid;gap:10px}
+.fb-item{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--raise)}
+.fb-item p{margin-top:6px;font-size:15px;white-space:pre-wrap}
+.fb-top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;color:var(--mute)}
+.fb-top b{color:var(--text);font-size:15px}
+.fb-reply{color:var(--text);border-left:3px solid var(--gold);padding-left:10px}
+.pill{display:inline-block;font:600 12px/1 var(--cond);letter-spacing:.06em;text-transform:uppercase;padding:5px 8px;border-radius:999px;border:1px solid var(--line);color:var(--mute)}
+.pill.new{border-color:var(--gold);color:var(--gold)}
+.pill.looking,.pill.planned{border-color:#6aa9ff;color:#6aa9ff}
+.pill.fixed{border-color:var(--ok);color:var(--ok)}
+.pill.bug{border-color:var(--stop);color:var(--stop)}
+.pill.idea{border-color:#6aa9ff;color:#6aa9ff}
+.pill.sev-blocker{background:var(--stop);border-color:var(--stop);color:#111}
+.pill.sev-annoying{border-color:#e8b04a;color:#e8b04a}
+.fb-row{align-items:flex-start}
+.fb-row.hot{border-color:var(--stop)}
+.fb-row .fb-body{white-space:pre-wrap;margin:8px 0 6px;color:var(--text)}
+.fb-triage{display:grid;gap:8px;width:min(320px,100%)}
+.fb-triage textarea{width:100%;min-height:58px}
+@media (max-width:700px){.fb-row{flex-direction:column}.fb-triage{width:100%}}
+@media (max-width:440px){.fb-btn{padding-inline:10px}}
+.rw .fb-top b{display:inline;white-space:normal}
