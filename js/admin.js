@@ -2,6 +2,7 @@
 // the programming section and site details, read enquiries, and manage who else can sign in.
 import * as db from './data.js';
 import { DAYS, SETTINGS as DEFAULT_SETTINGS } from './defaults.js';
+import { PAGE_DEFAULTS, PAGE_NAMES, pageContent } from './programme.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -107,7 +108,7 @@ $('#reset-form').addEventListener('submit', async (e) => {
 });
 
 // ---------- Tabs ----------
-const TABS = [['coaches', 'Coaches'], ['classes', 'Timetable'], ['memberships', 'Membership'], ['testimonials', 'Testimonials'], ['programming', 'Programming'], ['site', 'Site details'], ['enquiries', 'Enquiries'], ['admins', 'Admins']];
+const TABS = [['coaches', 'Coaches'], ['classes', 'Timetable'], ['memberships', 'Membership'], ['testimonials', 'Testimonials'], ['pages', 'Programme pages'], ['programming', 'Programming'], ['site', 'Site details'], ['enquiries', 'Enquiries'], ['admins', 'Admins']];
 let TAB = 'coaches', OPEN_COUNT = 0;
 function drawTabs() {
   $('#tabs').innerHTML = TABS.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === TAB ? 'active' : ''}">${l}${k === 'enquiries' && OPEN_COUNT ? `<span class="count">${OPEN_COUNT}</span>` : ''}</button>`).join('');
@@ -120,6 +121,7 @@ async function openTab(k) {
   try {
     if (SCHEMAS[k]) await listTab(k);
     else if (k === 'site') await siteTab();
+    else if (k === 'pages') await pagesTab();
     else if (k === 'enquiries') await enquiriesTab();
     else await adminsTab();
   } catch (e) { pane.innerHTML = `<p class="error">${esc(nice(e.message))}</p>`; }
@@ -330,6 +332,135 @@ async function siteTab() {
       await db.saveSettings(out);
       flash('Saved. The website is updated.'); await siteTab();
     } catch (ex) { err.textContent = nice(ex.message); err.hidden = false; btn.disabled = false; btn.textContent = 'Save site details'; }
+  };
+}
+
+// ---------- Programme pages: The Burn and 12-Week Transformation ----------
+// Every word on the two pages, the photo and each list (facts, cards, journey, FAQs) can be changed here.
+// Saved in fp_content as "page:<slug>"; until then the pages show Quinny's original text.
+const PAGE_FORM = [
+  ['Top of the page', [
+    { k: 'eyebrow', label: 'Small line above the title', max: 80 },
+    { k: 'h1', label: 'Title', req: true, max: 60 },
+    { k: 'h1b', label: 'Subtitle', max: 120 },
+    { k: 'lede', label: 'Intro paragraph', area: true, max: 600 },
+    { k: 'img', label: 'Photo', photo: true },
+    { k: 'alt', label: 'Photo description (for screen readers)', max: 160 },
+    { k: 'location', label: 'Line under the buttons', max: 120 },
+    { k: 'facts', label: 'Facts under the intro', list: [['v', 'Big text', 20], ['l', 'Small text', 40]], maxItems: 4 },
+  ]],
+  ["Who it's for", [
+    { k: 'who_eyebrow', label: 'Small heading', max: 60 },
+    { k: 'who_h', label: 'Heading', max: 100 },
+    { k: 'who_intro', label: 'Paragraph', area: true, max: 600 },
+    { k: 'who', label: 'Bullet points', list: 'text', maxItems: 10, itemMax: 200 },
+  ]],
+  ['Your programme', [
+    { k: 'prog_h', label: 'Heading', max: 100 },
+    { k: 'prog_intro', label: 'Paragraph', area: true, max: 400 },
+    { k: 'prog', label: "What's included (the numbered cards)", list: [['t', 'Title', 60], ['d', 'Text', 300, true]], maxItems: 12 },
+  ]],
+  ['Quote', [
+    { k: 'quote.q', label: 'Quote (leave empty to hide this section)', area: true, max: 400 },
+    { k: 'quote.name', label: 'Name', max: 80 },
+    { k: 'quote.role', label: 'Who they are', ph: 'Recent Burn participant', max: 80 },
+  ]],
+  ['Training journey', [
+    { k: 'journey_h', label: 'Heading', max: 100 },
+    { k: 'journey', label: 'Stages', list: [['w', 'When', 30], ['t', 'Title', 60], ['d', 'Text', 300, true]], maxItems: 4 },
+  ]],
+  ['Getting started and sign-up', [
+    { k: 'start_h', label: 'Heading', max: 100 },
+    { k: 'start_text', label: 'Paragraph', area: true, max: 600 },
+    { k: 'phone', label: 'Phone number for questions (leave empty to hide)', max: 30 },
+    { k: 'card_name', label: 'Programme name on the sign-up box', max: 60 },
+    { k: 'card_text', label: 'Sign-up box text', area: true, max: 400 },
+    { k: 'card', label: 'Sign-up box bullet points (dates, spaces…)', list: 'text', maxItems: 8, itemMax: 160 },
+    { k: 'card_note', label: 'Small print under the buttons', area: true, max: 300 },
+  ]],
+  ['Questions', [
+    { k: 'faq_h', label: 'Heading', max: 100 },
+    { k: 'faq', label: 'Questions and answers', list: [['q', 'Question', 160], ['a', 'Answer', 800, true]], maxItems: 20 },
+  ]],
+  ['Search engines and the enquiry form', [
+    { k: 'title', label: 'Browser tab and Google title', max: 80 },
+    { k: 'desc', label: 'Google description', area: true, max: 300 },
+    { k: 'interest', label: 'Picked in the enquiry form when someone signs up', req: true, max: 60 },
+  ]],
+];
+let PAGE = 'the-burn';
+const getPath = (o, k) => k.split('.').reduce((a, x) => a?.[x], o);
+const setPath = (o, k, v) => { const ks = k.split('.'); let a = o; ks.slice(0, -1).forEach((x) => { a = a[x] = { ...(a[x] || {}) }; }); a[ks.at(-1)] = v; };
+function listItemHtml(f, item) {
+  const cells = f.list === 'text'
+    ? `<input data-sub="_" value="${esc(item ?? '')}" maxlength="${f.itemMax || 200}" aria-label="${esc(f.label)}">`
+    : f.list.map(([sk, sl, mx, area]) => area
+      ? `<textarea data-sub="${sk}" rows="2" maxlength="${mx}" placeholder="${esc(sl)}" aria-label="${esc(sl)}">${esc(item?.[sk] ?? '')}</textarea>`
+      : `<input data-sub="${sk}" value="${esc(item?.[sk] ?? '')}" maxlength="${mx}" placeholder="${esc(sl)}" aria-label="${esc(sl)}">`).join('');
+  return `<div class="pg-item"><div class="pg-cells">${cells}</div><div class="acts"><button type="button" class="ib" data-iup aria-label="Move up">↑</button><button type="button" class="ib" data-idown aria-label="Move down">↓</button><button type="button" class="ib" data-idel>Remove</button></div></div>`;
+}
+async function pagesTab() {
+  const saved = await db.loadPage(PAGE), p = pageContent(PAGE, saved);
+  const fieldOf = (f) => {
+    const id = 'pg-' + f.k.replace('.', '-'), v = getPath(p, f.k);
+    if (f.photo) return fieldHtml({ k: 'pg-img', label: f.label, type: 'photo' }, v, []).replace('<label', '<label data-photo');
+    if (f.list) return `<div class="field"><span class="lab">${esc(f.label)}</span><div class="pg-list" data-list="${f.k}" data-max="${f.maxItems}">${(v || []).map((it) => listItemHtml(f, it)).join('')}</div>
+      <button type="button" class="ib" data-iadd="${f.k}">+ Add</button></div>`;
+    return `<div class="field"><label for="${id}">${esc(f.label)}</label>${f.area
+      ? `<textarea id="${id}" rows="3" maxlength="${f.max}" placeholder="${esc(f.ph || '')}">${esc(v ?? '')}</textarea>`
+      : `<input id="${id}" value="${esc(v ?? '')}" maxlength="${f.max}" placeholder="${esc(f.ph || '')}">`}</div>`;
+  };
+  $('#pane').innerHTML = `<p class="hint" style="margin-bottom:14px">Everything on the programme pages. Changes show on the website as soon as you save. Lists can be added to, reordered and removed.</p>
+    <div class="formrow" style="margin-bottom:16px">${Object.entries(PAGE_NAMES).map(([k, l]) => `<button type="button" class="btn sm ${k === PAGE ? '' : 'ghost'}" data-page="${k}">${esc(l)}</button>`).join('')}
+      <a class="btn sm ghost" href="${PAGE}.html" target="_blank" rel="noopener">View page</a></div>
+    <form class="panel" id="pg-form" novalidate style="max-width:860px">
+      <p class="hint">${saved ? 'This page has your saved changes.' : "This page shows Quinny's original wording. Nothing has been changed yet."}</p>
+      ${PAGE_FORM.map(([g, fs]) => `<h3 class="grp">${esc(g)}</h3>${fs.map(fieldOf).join('')}`).join('')}
+      <div class="formrow"><button class="btn" type="submit" id="pg-save">Save ${esc(PAGE_NAMES[PAGE])} page</button>${saved ? '<button class="ib" type="button" id="pg-reset">Put back the original wording</button>' : ''}</div>
+      <p class="error" id="pg-error" hidden role="alert"></p>
+    </form>`;
+  const form = $('#pg-form'); wirePhoto(form, 'pages');
+  $$('[data-page]').forEach((b) => (b.onclick = () => { PAGE = b.dataset.page; pagesTab(); }));
+  form.onclick = (e) => {
+    const it = e.target.closest('.pg-item');
+    if (e.target.closest('[data-idel]')) return it.remove();
+    if (e.target.closest('[data-iup]') && it.previousElementSibling) return it.parentNode.insertBefore(it, it.previousElementSibling);
+    if (e.target.closest('[data-idown]') && it.nextElementSibling) return it.parentNode.insertBefore(it.nextElementSibling, it);
+    const add = e.target.closest('[data-iadd]');
+    if (add) {
+      const f = PAGE_FORM.flatMap(([, fs]) => fs).find((x) => x.k === add.dataset.iadd), box = $(`[data-list="${f.k}"]`, form);
+      if (box.children.length >= f.maxItems) return flash(`That list holds up to ${f.maxItems}.`);
+      box.insertAdjacentHTML('beforeend', listItemHtml(f, f.list === 'text' ? '' : {})); box.lastElementChild.querySelector('input,textarea')?.focus();
+    }
+  };
+  $('#pg-reset')?.addEventListener('click', async (e) => {
+    if (!armed(e.target)) return;
+    try { await db.resetPage(PAGE); flash("Original wording put back."); pagesTab(); } catch (ex) { flash(nice(ex.message)); }
+  });
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const err = $('#pg-error'), btn = $('#pg-save'); err.hidden = true;
+    try {
+      const out = JSON.parse(JSON.stringify(p));
+      for (const f of PAGE_FORM.flatMap(([, fs]) => fs)) {
+        if (f.photo) continue;
+        if (f.list) {
+          const items = $$(`[data-list="${f.k}"] .pg-item`, form).map((it) => f.list === 'text'
+            ? $('[data-sub="_"]', it).value.trim()
+            : Object.fromEntries(f.list.map(([sk]) => [sk, $(`[data-sub="${sk}"]`, it).value.trim()])));
+          setPath(out, f.k, items.filter((x) => (typeof x === 'string' ? x : Object.values(x).some(Boolean))));
+          continue;
+        }
+        const el = $('#pg-' + f.k.replace('.', '-'), form), v = el.value.trim();
+        if (f.req && !v) { el.focus(); throw new Error(`Please fill in "${f.label}".`); }
+        setPath(out, f.k, v);
+      }
+      btn.disabled = true; btn.textContent = 'Saving…';
+      for (const file of $$('input[type=file]', form)) await file._commit();
+      out.img = $('#f-pg-img', form).value || '';
+      await db.savePage(PAGE, out);
+      flash('Saved. The page is updated.'); await pagesTab();
+    } catch (ex) { err.textContent = nice(ex.message); err.hidden = false; btn.disabled = false; btn.textContent = `Save ${PAGE_NAMES[PAGE]} page`; }
   };
 }
 

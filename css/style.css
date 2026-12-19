@@ -753,3 +753,11 @@ a.slot.live:hover,a.slot.live:focus-visible{border-color:var(--chalk);transform:
 }
 .pp .sec-head .lead{margin-top:14px}
 .pp-faq summary::after{font:500 28px/1 var(--cond);top:13px}
+.pp-journey{grid-template-columns:repeat(var(--n,3),minmax(0,1fr))}
+@media (max-width:900px){.pp-journey{grid-template-columns:minmax(0,1fr)}}
+/* Admin → Programme pages: list editors. */
+.pg-list{display:grid;gap:10px;margin-bottom:8px}
+.pg-item{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--coal)}
+.pg-cells{flex:1;display:grid;gap:8px;min-width:0}
+.pg-item .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:700px){.pg-item{flex-direction:column}.pg-item .acts{align-self:stretch;justify-content:flex-start}}

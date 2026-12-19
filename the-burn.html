@@ -16,8 +16,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 </head>
-<body class="pp">
-<!-- Built by tools/build-programme-pages.py: edit the content there, not here. -->
+<body class="pp" data-page="the-burn">
+<!-- Built by tools/build-programme-pages.mjs. The wording is edited in Admin → Programme pages. -->
 <a class="skip" href="#main">Skip to content</a>
 <header class="head" id="top">
   <div class="wrap head-in">
@@ -48,15 +48,14 @@
 
   <section class="band chalk">
     <div class="wrap pp-two">
-      <div><p class="eyebrow">Who it&#x27;s for</p><h2>Ready to get back on track?</h2><p class="lead">The Burn is for people who want to make a change but need a solid plan and someone in their corner. You don’t have to be fit to start.</p></div>
+      <div><p class="eyebrow">Who it&#39;s for</p><h2>Ready to get back on track?</h2><p class="lead">The Burn is for people who want to make a change but need a solid plan and someone in their corner. You don’t have to be fit to start.</p></div>
       <ul class="pp-ticks"><li>You’ve lost your training routine and want to rebuild it.</li><li>You want to improve fitness and work towards body composition goals.</li><li>You prefer clear guidance instead of guessing what to do.</li><li>You value support and accountability, not quick fixes.</li></ul>
     </div>
   </section>
 
   <section class="band" id="included">
     <div class="wrap">
-      <div class="sec-head"><div><p class="eyebrow">Your programme</p><h2>Everything you need to get moving.</h2>
-        <p class="lead">No guesswork. Just a clear plan, supportive coaching and a community that wants to see you do well.</p></div></div>
+      <div class="sec-head"><div><p class="eyebrow">Your programme</p><h2>Everything you need to get moving.</h2><p class="lead">No guesswork. Just a clear plan, supportive coaching and a community that wants to see you do well.</p></div></div>
       <div class="pp-grid"><article><span class="pp-num">01</span><h3>Coached group classes</h3><p>Full access to Fitness Pacific classes, with a weekly training structure that fits your starting point.</p></article><article><span class="pp-num">02</span><h3>Weekly personal training</h3><p>A one-to-one session to build confidence, work on technique and support your progress.</p></article><article><span class="pp-num">03</span><h3>Extra strength workouts</h3><p>Structured sessions you can follow independently through the FP App.</p></article><article><span class="pp-num">04</span><h3>Personalised nutrition guidance</h3><p>Practical support to help you fuel your training and build sustainable eating habits.</p></article><article><span class="pp-num">05</span><h3>Progress assessments</h3><p>Body composition assessments and progress reviews to help you see the changes you’re making.</p></article><article><span class="pp-num">06</span><h3>FP App &amp; accountability</h3><p>Track your workouts, build consistency and get support throughout the programme.</p></article></div>
     </div>
   </section>
@@ -67,7 +66,7 @@
   <section class="band alt">
     <div class="wrap">
       <div class="sec-head"><div><p class="eyebrow">Your training journey</p><h2>One week at a time.</h2></div></div>
-      <ol class="pp-journey"><li><span class="pp-step">Week 1</span><h3>Set your starting point</h3><p>Meet your coach, agree your goals and build a training routine that works for you.</p></li><li><span class="pp-step">Weeks 2–5</span><h3>Build consistency</h3><p>Train regularly, use your weekly PT session and check in on your progress.</p></li><li><span class="pp-step">Week 6</span><h3>Review &amp; move forward</h3><p>Review what you’ve achieved and plan how to continue your fitness journey.</p></li></ol>
+      <ol class="pp-journey" style="--n:3"><li><span class="pp-step">Week 1</span><h3>Set your starting point</h3><p>Meet your coach, agree your goals and build a training routine that works for you.</p></li><li><span class="pp-step">Weeks 2–5</span><h3>Build consistency</h3><p>Train regularly, use your weekly PT session and check in on your progress.</p></li><li><span class="pp-step">Week 6</span><h3>Review &amp; move forward</h3><p>Review what you’ve achieved and plan how to continue your fitness journey.</p></li></ol>
     </div>
   </section>
 
@@ -108,5 +107,6 @@
   b.addEventListener('click', () => b.setAttribute('aria-expanded', n.classList.toggle('open')));
   n.addEventListener('click', (ev) => { if (ev.target.closest('a')) { n.classList.remove('open'); b.setAttribute('aria-expanded', 'false'); } });
 </script>
+<script type="module" src="js/programme.js"></script>
 </body>
 </html>

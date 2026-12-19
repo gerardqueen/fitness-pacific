@@ -261,3 +261,24 @@ export async function instagram(action, payload = {}) {
   if (data && data.ok === false) throw new Error(data.error || 'Instagram could not be reached.');
   return data;
 }
+
+// ---------- The Burn and Transformation pages ----------
+/** What Quinny saved for a programme page in the admin, or null (the page then keeps its built-in text). */
+export async function loadPage(slug) {
+  if (DEMO) return demoRead().pages?.[slug] ?? null;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/fp_content?key=eq.${encodeURIComponent('page:' + slug)}&select=value`, { headers: H });
+    const rows = r.ok ? await r.json() : [];
+    return rows[0]?.value ?? null;
+  } catch { return null; }
+}
+export async function savePage(slug, value) {
+  if (DEMO) { const s = demoRead(); s.pages = { ...(s.pages || {}), [slug]: value }; return demoWrite(s); }
+  const c = await client();
+  must(await c.from('fp_content').upsert({ key: 'page:' + slug, value, updated_at: new Date().toISOString() }));
+}
+export async function resetPage(slug) {
+  if (DEMO) { const s = demoRead(); if (s.pages) delete s.pages[slug]; return demoWrite(s); }
+  const c = await client();
+  must(await c.from('fp_content').delete().eq('key', 'page:' + slug));
+}

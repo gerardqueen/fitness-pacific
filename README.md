@@ -382,8 +382,12 @@ New ones are hidden until "Show on the website" is ticked, and the whole section
 least one is published. Only add people who have agreed to be on the site.
 
 **The Burn and 12-Week Transformation pages (19 Dec):** `the-burn.html` and `transformation.html`,
-rebuilt from Quinny's ChatGPT pages (which sit behind a ChatGPT sign-in) with his words and photos as
-they were, in the site's own style. Content lives in `tools/build-programme-pages.py`; edit it there and
-run the script. "Sign up" and "Arrange a chat" go to the homepage enquiry form with the programme picked
-(`index.html?interest=…`; `&chat=1` starts the message). Linked from the homepage nav and footer, and the
-Burn membership card ("Find out more").
+rebuilt from Quinny's ChatGPT pages (behind a ChatGPT sign-in) with his words and photos, in the site's
+style. Edited in **Admin → Programme pages**: every heading and paragraph, the photo, and the lists
+(facts, bullet points, programme cards, quote, journey stages, sign-up bullets, FAQs) with add, remove
+and reorder. Saved in `fp_content` as `page:the-burn` / `page:transformation` and loaded over the
+built-in text by `js/programme.js`; "Put back the original wording" deletes the saved copy. The
+original wording and the layout live in `js/programme.js`; `node tools/build-programme-pages.mjs`
+rebuilds the static HTML from it (so the pages work without JavaScript and search engines see the
+text). "Sign up" and "Arrange a chat" go to the homepage enquiry form with the programme picked
+(`index.html?interest=…`; `&chat=1` starts the message).
