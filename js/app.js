@@ -493,7 +493,7 @@ function boardCard(w, board, count) {
   return `<article class="panel wk secretwk" data-w="${esc(w.id)}">
     <div class="formrow" style="justify-content:space-between"><span class="tag">${esc(trackName(w.track_id))}</span><span class="tag out">Live tomorrow</span></div>
     <h3 class="wtitle">Today's workout${count > 1 ? ` · part ${w.part}` : ''}</h3>
-    <p class="wbody">On the board in the gym.${w.tracked ? ' Log your score after class.' : ''}</p>
+    <p class="wbody">${w.tracked ? "Today's session is on the board! Log your score now, then check back tomorrow to see the workout and leaderboard." : "Today's session is on the board! Check back tomorrow to see the workout."}</p>
     ${w.tracked ? `<div class="scorebox">
       ${mine ? `<div class="formrow" style="justify-content:space-between"><div><span class="lab">Your score</span><div class="myscore">${sc.show(mine.value)} <small>${mine.rx ? 'Rx' : 'Scaled'} · ${mine.is_public ? 'shared' : 'private'}</small></div>${scoreMeta(mine) ? `<small class="lbmeta">${scoreMeta(mine)}</small>` : ''}</div>
           <span class="formrow"><button class="ib" data-rescore>Change</button><button class="ib" data-unscore>Remove</button></span></div>` : ''}
