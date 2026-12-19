@@ -126,7 +126,7 @@ async function boot() {
   // Back from TeamUp's sign-in page ("Connect TeamUp").
   const back = (location.search.match(/[?&]teamup=(\w+)/) || [])[1];
   if (back) {
-    const msg = { connected: ['TeamUp connected. You can now join class waitlists here.', false], cancelled: ['TeamUp sign-in cancelled. Nothing was changed.', false], expired: ['That TeamUp sign-in took too long. Tap Connect TeamUp again.', true], failed: ["TeamUp didn't connect. Try again, or join waitlists on TeamUp for now.", true] }[back];
+    const msg = { connected: ['TeamUp connected.', false], cancelled: ['TeamUp sign-in cancelled.', false], expired: ['TeamUp sign-in timed out. Try again.', true], failed: ["TeamUp didn't connect. Try again.", true] }[back];
     if (msg) flash(...msg);
     history.replaceState(null, '', location.pathname + location.search.replace(/([?&])teamup=\w+(&|$)/, (m, a, b) => (b ? a : '')).replace(/[?&]$/, '') + location.hash);
   }
@@ -381,7 +381,7 @@ function wireBooking(root, tt, redraw) {
         const res = await db.waitlistEvent(r.event, !!wj);
         if (res.connect || res.external) { reset(); return waitlistSheet(r, res, !!wj); }
         r.mine = res.waitlist ? 'waitlist' : '';
-        flash(res.waitlist ? `You're on the waitlist for ${r.name}, ${t12(r.start_time)}. TeamUp lets you know if a place comes up.` : `You've left the waitlist for ${r.name}.`);
+        flash(res.waitlist ? "You're on the waitlist. TeamUp will let you know if a space opens up." : "You've left the waitlist.");
       } catch (ex) { reset(); return flash(nice(ex.message), true); }
       GEN++; await redraw();
       setTimeout(() => { dropTT(); if (TAB === 'training' || TAB === 'book') { GEN++; redraw(); } }, 4000);
@@ -397,11 +397,11 @@ function wireBooking(root, tt, redraw) {
         if (res.pay) { btn.disabled = false; btn.textContent = 'Book'; btn.removeAttribute('aria-busy'); return dropIn(r, res); }
         // Show it as booked straight away; the fresh list from TeamUp follows in the background.
         r.mine = res.waitlist ? 'waitlist' : 'booked'; if (!res.waitlist && r.booked != null) r.booked++;
-        flash(res.waitlist ? `You are on the waitlist for ${r.name}.` : `Booked: ${r.name}, ${t12(r.start_time)}. It is in TeamUp too.`);
+        flash(res.waitlist ? "You're on the waitlist. TeamUp will let you know if a space opens up." : `Booked: ${r.name}, ${t12(r.start_time)}.`);
       } else if (r.event) {
         await db.cancelEvent(r.event);
         if (r.mine === 'booked' && r.booked) r.booked--; r.mine = '';
-        flash(`Cancelled: ${r.name}. TeamUp has it too.`);
+        flash(`Cancelled: ${r.name}, ${t12(r.start_time)}.`);
       } else if (bk) { await db.book(r.cls, r.day); flash('Preview booking saved. No place is held in TeamUp yet.'); dropTT(); }
       else { await db.cancelBooking(r.booking); dropTT(); }
     } catch (ex) { flash(nice(ex.message), true); }
@@ -415,10 +415,10 @@ function dropIn(r, res) {
   const url = /^https:\/\/([a-z0-9-]+\.)*goteamup\.com\//i.test(res.url || '') ? res.url : TEAMUP_SHOP;
   const body = burn.sheet('Book as a drop-in', `
     <p><b>${esc(r.name)}</b><br>${esc(dayLabel(parseDay(r.day), true))}, ${t12(r.start_time)}</p>
-    <p class="hint" style="margin:10px 0 16px">${esc(res.error || 'There is no membership on your TeamUp account that covers this class.')} Book it on TeamUp as a Single Session (£8): tap "View registration options", then "Single Session". TeamUp uses the card saved there, the same as booking in the TeamUp app.</p>
+    <p class="hint" style="margin:10px 0 16px">${esc(res.error || 'There is no membership on your TeamUp account that covers this class.')} Book it as a £8 Single Session on TeamUp, paid with the card saved there.</p>
     <a class="btn" style="width:100%;justify-content:center" href="${esc(url)}" target="_blank" rel="noopener" data-go>Book a £8 single session on TeamUp</a>
     <a class="btn ghost" style="width:100%;justify-content:center;margin-top:10px" href="${esc(TEAMUP_SHOP)}memberships/" target="_blank" rel="noopener" data-go>See memberships</a>
-    <p class="hint" style="margin-top:14px">Once it is paid, come back here: the class shows as booked.</p>`);
+`);
   body.addEventListener('click', (e) => { if (e.target.closest('[data-go]')) { burn.closeSheet(); setTimeout(() => { dropTT(); GEN++; openTab(TAB); }, 1500); } });
 }
 const TEAMUP_SHOP = 'https://goteamup.com/p/88113-fitness-pacific/';
@@ -435,12 +435,12 @@ function waitlistSheet(r, res, join) {
   const canConnect = res.connect && res.configured;
   const body = burn.sheet(join ? 'Join the waitlist' : 'Leave the waitlist', `
     <p><b>${esc(r.name)}</b><br>${esc(dayLabel(parseDay(r.day), true))}, ${t12(r.start_time)}${join && r.waiting ? `<br><span class="hint">${r.waiting} already waiting</span>` : ''}</p>
-    ${canConnect ? `<p class="hint" style="margin:10px 0 16px">${res.error ? esc(res.error) + ' ' : ''}TeamUp only lets you join a waitlist yourself, so connect your TeamUp account once: you sign in on TeamUp's own page, and from then on you can ${join ? 'join waitlists' : 'manage waitlists'} here.</p>
+    ${canConnect ? `<p class="hint" style="margin:10px 0 16px">${res.error ? esc(res.error) + ' ' : ''}Connect your TeamUp account once to ${join ? 'join' : 'manage'} waitlists here.</p>
     <button class="btn" type="button" style="width:100%;justify-content:center" data-connect>Connect TeamUp</button>
     <a class="btn ghost" style="width:100%;justify-content:center;margin-top:10px" href="${esc(url)}" target="_blank" rel="noopener" data-go>${join ? 'Join on TeamUp instead' : 'Open the class on TeamUp'}</a>`
-    : `<p class="hint" style="margin:10px 0 16px">${res.error ? esc(res.error) + ' ' : ''}${join ? 'Join its waitlist on TeamUp: open the class, tap "View registration options", then join the waitlist. TeamUp lets you know if a place comes up.' : 'Open the class on TeamUp to leave its waitlist.'}</p>
+    : `<p class="hint" style="margin:10px 0 16px">${res.error ? esc(res.error) + ' ' : ''}${join ? "This class is full. Join the waitlist on TeamUp and it will let you know if a space opens up." : 'Leave the waitlist on TeamUp.'}</p>
     <a class="btn" style="width:100%;justify-content:center" href="${esc(url)}" target="_blank" rel="noopener" data-go>${join ? 'Join the waitlist on TeamUp' : 'Open the class on TeamUp'}</a>`}
-    <p class="hint" style="margin-top:14px">If you get a place, it shows here as booked.</p>`);
+`);
   body.querySelector('[data-connect]')?.addEventListener('click', (e) => connectTeamup(e.target));
   body.addEventListener('click', (e) => { if (e.target.closest('[data-go]')) { burn.closeSheet(); setTimeout(() => { dropTT(); GEN++; openTab(TAB); }, 1500); } });
 }
@@ -493,16 +493,16 @@ function boardCard(w, board, count) {
   return `<article class="panel wk secretwk" data-w="${esc(w.id)}">
     <div class="formrow" style="justify-content:space-between"><span class="tag">${esc(trackName(w.track_id))}</span><span class="tag out">Live tomorrow</span></div>
     <h3 class="wtitle">Today's workout${count > 1 ? ` · part ${w.part}` : ''}</h3>
-    <p class="wbody">It's on the board in the gym. ${w.tracked ? 'Log your score after class.' : 'Nothing to log for this one.'} The workout${w.tracked ? ' and the leaderboard' : ''} go live here tomorrow.</p>
+    <p class="wbody">On the board in the gym.${w.tracked ? ' Log your score after class.' : ''}</p>
     ${w.tracked ? `<div class="scorebox">
-      ${mine ? `<div class="formrow" style="justify-content:space-between"><div><span class="lab">Your score</span><div class="myscore">${sc.show(mine.value)} <small>${mine.rx ? 'Rx' : 'Scaled'} · ${mine.is_public ? 'goes on the leaderboard tomorrow' : 'private, only you can see it'}</small></div>${scoreMeta(mine) ? `<small class="lbmeta">${scoreMeta(mine)}</small>` : ''}</div>
+      ${mine ? `<div class="formrow" style="justify-content:space-between"><div><span class="lab">Your score</span><div class="myscore">${sc.show(mine.value)} <small>${mine.rx ? 'Rx' : 'Scaled'} · ${mine.is_public ? 'shared' : 'private'}</small></div>${scoreMeta(mine) ? `<small class="lbmeta">${scoreMeta(mine)}</small>` : ''}</div>
           <span class="formrow"><button class="ib" data-rescore>Change</button><button class="ib" data-unscore>Remove</button></span></div>` : ''}
       <form class="scoreform" ${mine ? 'hidden' : ''} novalidate>
         <span class="lab" style="width:100%">${mine ? "Change your score" : "Log your score"}</span>
         ${scoreInputs(w.score_type, mine?.value)}
         <label class="field"><span class="lab">Level</span><select data-sc="rx"><option value="1" ${!mine || mine.rx ? 'selected' : ''}>Rx</option><option value="0" ${mine && !mine.rx ? 'selected' : ''}>Scaled</option></select></label>
         ${scoreExtras(w, mine)}
-        <label class="check" style="width:100%"><input type="checkbox" data-sc="pub" ${(mine ? mine.is_public : ME.board_default) ? 'checked' : ''}> Put this score on the leaderboard when it goes live</label>
+        <label class="check" style="width:100%"><input type="checkbox" data-sc="pub" ${(mine ? mine.is_public : ME.board_default) ? 'checked' : ''}> Share on the leaderboard</label>
         <button class="btn sm" type="submit">Save score</button><p class="error" hidden role="alert" style="width:100%"></p>
       </form></div>` : ''}
   </article>`;
@@ -534,20 +534,20 @@ function workoutCard(w, board, opt = {}) {
     <p class="wbody">${resolve(w.body, pbs)}</p>
     ${staffView && w.notes ? `<p class="coachnote"><b>Coach notes.</b> ${esc(w.notes).replace(/\n/g, '<br>')}</p>` : ''}
     ${w.tracked ? `<div class="scorebox" ${opt.inert ? 'inert' : ''}>
-      ${mine ? `<div class="formrow" style="justify-content:space-between"><div><span class="lab">Your score</span><div class="myscore">${sc.show(mine.value)} <small>${mine.rx ? 'Rx' : 'Scaled'} · ${mine.is_public ? 'on the leaderboard' : 'private, only you can see it'}</small></div>${scoreMeta(mine) ? `<small class="lbmeta">${scoreMeta(mine)}</small>` : ''}</div>
+      ${mine ? `<div class="formrow" style="justify-content:space-between"><div><span class="lab">Your score</span><div class="myscore">${sc.show(mine.value)} <small>${mine.rx ? 'Rx' : 'Scaled'} · ${mine.is_public ? 'shared' : 'private, only you can see it'}</small></div>${scoreMeta(mine) ? `<small class="lbmeta">${scoreMeta(mine)}</small>` : ''}</div>
           <span class="formrow"><button class="ib" data-rescore>Change</button><button class="ib" data-unscore>Remove</button></span></div>` : ''}
       <form class="scoreform" ${mine ? 'hidden' : ''} novalidate>
         <span class="lab" style="width:100%">${mine ? 'Change your score' : 'Log your score'}</span>
         ${scoreInputs(w.score_type, mine?.value)}
         <label class="field"><span class="lab">Level</span><select data-sc="rx"><option value="1" ${!mine || mine.rx ? 'selected' : ''}>Rx</option><option value="0" ${mine && !mine.rx ? 'selected' : ''}>Scaled</option></select></label>
         ${scoreExtras(w, mine)}
-        <label class="check" style="width:100%"><input type="checkbox" data-sc="pub" ${(mine ? mine.is_public : ME.board_default) ? 'checked' : ''}> Show this score on the leaderboard</label>
+        <label class="check" style="width:100%"><input type="checkbox" data-sc="pub" ${(mine ? mine.is_public : ME.board_default) ? 'checked' : ''}> Share on the leaderboard</label>
         <button class="btn sm" type="submit">Save score</button><p class="error" hidden role="alert" style="width:100%"></p>
       </form>
       <div class="lb"><span class="lab">Leaderboard${pub.length ? ` · ${pub.length}` : ''}</span>
         ${pub.length ? pub.map((r, i) => `<div class="lbrow ${r.is_me ? 'you' : ''}"><span class="rk">${i + 1}</span><span class="nm"><b>${esc(r.name)}${r.is_me ? ' (you)' : ''}</b><small>${r.rx ? 'Rx' : 'Scaled'}</small>${scoreMeta(r) ? `<span class="lbmeta">${scoreMeta(r)}</span>` : ''}</span><span class="sc">${sc.show(r.value)}</span>
           <button type="button" class="five" data-five="${esc(r.score_id)}" aria-pressed="${r.i_fived}" ${r.is_me ? 'disabled' : ''} aria-label="High five ${esc(r.name)}">🙌 ${r.fives}</button></div>`).join('')
-          : '<p class="hint">No scores on the board yet. Only scores people choose to share appear here.</p>'}</div></div>` : ''}
+          : '<p class="hint">No scores yet.</p>'}</div></div>` : ''}
   </article>`;
 }
 function wireWorkout(w, board, onBoard = false) {
@@ -562,7 +562,7 @@ function wireWorkout(w, board, onBoard = false) {
     const err = $('.error', form), v = readScore(w.score_type, form); err.hidden = true;
     if (!Number.isFinite(v) || v < 0) { err.textContent = w.score_type === 'time' ? 'Enter your time as m:ss, for example 7:21.' : 'Enter your score as a number.'; err.hidden = false; return; }
     const pub = $('[data-sc=pub]', form).checked;
-    try { await db.saveScore({ workout_id: w.id, value: v, rx: $('[data-sc=rx]', form).value === '1', note: $('[data-sc=note]', form)?.value.trim(), partners: $('[data-sc=with]', form)?.value.trim(), isPublic: pub }); flash(onBoard ? (pub ? 'Score saved. It goes on the leaderboard tomorrow, when the workout goes live.' : 'Score saved. Only you can see it.') : pub ? 'Score saved and added to the leaderboard.' : 'Score saved. Only you can see it.'); trainingTab(); }
+    try { await db.saveScore({ workout_id: w.id, value: v, rx: $('[data-sc=rx]', form).value === '1', note: $('[data-sc=note]', form)?.value.trim(), partners: $('[data-sc=with]', form)?.value.trim(), isPublic: pub }); flash(pub ? 'Score saved.' : 'Score saved. Only you can see it.'); trainingTab(); }
     catch (ex) { err.textContent = nice(ex.message); err.hidden = false; }
   };
   $$('[data-five]', card).forEach((b) => (b.onclick = async () => { await db.toggleFive(b.dataset.five); trainingTab(); }));
@@ -872,14 +872,14 @@ async function accountTab() {
   if ($('#a-tuc')) db.teamupConnection().then((c) => {
     const box = $('#a-tuc'); if (!box || !c?.ok || !c.configured) return;
     box.innerHTML = `<h3 class="grp">TeamUp account</h3>${c.connected
-      ? `<p>Connected${c.email ? ` as <b>${esc(c.email)}</b>` : ''}. You can join and leave class waitlists here.</p>
+      ? `<p>Connected${c.email ? ` as <b>${esc(c.email)}</b>` : ''}.</p>
          <div class="formrow"><button class="ib" type="button" id="a-tu-off">Disconnect TeamUp</button></div>`
-      : `<p class="hint">Connect your TeamUp account to join class waitlists from here. You sign in on TeamUp's own page; this site never sees your TeamUp password.</p>
+      : `<p class="hint">Connect your TeamUp account to join waitlists here. You sign in on TeamUp; we never see your password.</p>
          <div class="formrow"><button class="btn ghost sm" type="button" id="a-tu-on">Connect TeamUp</button></div>`}`;
     $('#a-tu-on')?.addEventListener('click', (e) => connectTeamup(e.target));
     $('#a-tu-off')?.addEventListener('click', async (e) => {
       if (!armed(e.target)) return;
-      try { await db.teamupDisconnect(); flash('TeamUp disconnected. Your bookings and membership on TeamUp are not affected.'); accountTab(); } catch (ex) { flash(nice(ex.message), true); }
+      try { await db.teamupDisconnect(); flash('TeamUp disconnected. Your bookings are not affected.'); accountTab(); } catch (ex) { flash(nice(ex.message), true); }
     });
   }).catch(() => {});
   $('#a-sync')?.addEventListener('click', async (e) => { e.target.disabled = true; const r = await db.teamup('sync'); ME = await db.me(); flash(r.message || (r.active ? 'Membership found.' : 'No active membership found for this email.')); accountTab(); });
