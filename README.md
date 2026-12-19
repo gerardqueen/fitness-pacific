@@ -374,3 +374,9 @@ To switch it on (SQL `017_teamup_connect.sql` already run):
 area (list and week view) and on the homepage schedule: green, amber at 3 or fewer left, red when full
 with how many are waiting. The homepage needs `capacity` in `public_timetable` (in the repo's function;
 until it is deployed the homepage shows only "x left" when nearly full and "Full").
+
+**Testimonials (19 Dec, SQL `018_testimonials.sql`):** "What members say" on the homepage, between
+Membership and Programming. Added in Admin → Testimonials: name as shown, what they did (e.g. "The
+Burn · 6 weeks"), their words, an optional result to highlight ("Down 8kg") and an optional photo.
+New ones are hidden until "Show on the website" is ticked, and the whole section stays hidden until at
+least one is published. Only add people who have agreed to be on the site.

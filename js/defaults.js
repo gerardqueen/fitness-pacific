@@ -72,4 +72,6 @@ export const PROGRAMMING = [
   prog('principle', '', 'Stronger, fitter, more confident', 'Turn up, do the work and track your PBs in the app. You will do things you did not think you could.'),
 ].map((p, i) => ({ id: `prog-${i + 1}`, ...p, sort: i + 1 }));
 
-export const DEFAULTS = { settings: SETTINGS, classes: CLASSES, coaches: COACHES, memberships: MEMBERSHIPS, programming: PROGRAMMING };
+// Testimonials start empty: the homepage section stays hidden until the gym publishes one.
+export const TESTIMONIALS = [];
+export const DEFAULTS = { settings: SETTINGS, classes: CLASSES, coaches: COACHES, memberships: MEMBERSHIPS, programming: PROGRAMMING, testimonials: TESTIMONIALS };

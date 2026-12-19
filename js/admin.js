@@ -107,7 +107,7 @@ $('#reset-form').addEventListener('submit', async (e) => {
 });
 
 // ---------- Tabs ----------
-const TABS = [['coaches', 'Coaches'], ['classes', 'Timetable'], ['memberships', 'Membership'], ['programming', 'Programming'], ['site', 'Site details'], ['enquiries', 'Enquiries'], ['admins', 'Admins']];
+const TABS = [['coaches', 'Coaches'], ['classes', 'Timetable'], ['memberships', 'Membership'], ['testimonials', 'Testimonials'], ['programming', 'Programming'], ['site', 'Site details'], ['enquiries', 'Enquiries'], ['admins', 'Admins']];
 let TAB = 'coaches', OPEN_COUNT = 0;
 function drawTabs() {
   $('#tabs').innerHTML = TABS.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === TAB ? 'active' : ''}">${l}${k === 'enquiries' && OPEN_COUNT ? `<span class="count">${OPEN_COUNT}</span>` : ''}</button>`).join('');
@@ -173,6 +173,19 @@ const SCHEMAS = {
     ],
     line: (r) => [r.name, [r.price, r.period, r.published ? '' : 'hidden'].filter(Boolean).join(' · ')], off: (r) => !r.published,
   },
+  testimonials: {
+    one: 'testimonial', sortable: true, thumb: true,
+    intro: 'Shown under "What members say" on the homepage, in this order. The section stays hidden until at least one is ticked "Show on the website". Only add people who have said yes to being on the site.',
+    fields: [
+      { k: 'name', label: 'Name as shown', req: true, ph: 'Sarah M.', max: 80 },
+      { k: 'label', label: 'What they did', ph: 'The Burn · 6 weeks, or Member since 2021', max: 60 },
+      { k: 'quote', label: 'What they said', type: 'textarea', req: true, ph: 'In their own words.', max: 700 },
+      { k: 'result', label: 'Result to highlight', ph: 'Down 8kg, or First pull-up', max: 60 },
+      { k: 'photo_url', label: 'Photo', type: 'photo' },
+      { k: 'published', label: 'Show on the website', type: 'bool', def: false },
+    ],
+    line: (r) => [r.name, [r.label, r.result, r.published ? '' : 'hidden'].filter(Boolean).join(' · ')], off: (r) => !r.published,
+  },
   programming: {
     one: 'block', intro: 'The programming section has three parts. The heading and opening paragraph are under Site details.', sortable: true, group: (r) => KIND[r.kind],
     fields: [
@@ -229,7 +242,7 @@ async function listTab(name, editId = null) {
       <div class="formrow"><button class="btn" type="submit" id="row-save">${editing ? 'Save changes' : `Add ${sc.one}`}</button>${editing ? '<button class="btn ghost" type="button" id="row-cancel">Cancel</button>' : ''}</div>
       <p class="error" id="row-error" hidden role="alert"></p>
     </form></div>`;
-  const form = $('#row-form'); wirePhoto(form, 'coaches');
+  const form = $('#row-form'); wirePhoto(form, name === 'testimonials' ? 'testimonials' : 'coaches');
   if (editing) { $('#row-cancel').onclick = () => listTab(name); if (matchMedia('(max-width:900px)').matches) form.scrollIntoView({ block: 'start' }); }
 
   form.onsubmit = async (e) => {

@@ -39,7 +39,7 @@ function draw(site) {
     ['Free', 'first class'],
   ].filter(Boolean).map(([b, t]) => `<li><b>${esc(b)}</b><span>${esc(t)}</span></li>`).join('');
 
-  drawWeek(); drawCoaches(); drawPlans(); drawProgramming(); drawContact();
+  drawWeek(); drawCoaches(); drawPlans(); drawStories(); drawProgramming(); drawContact();
 }
 
 function drawWeek() {
@@ -141,6 +141,21 @@ function drawContact() {
 // ---------- Instagram strip ----------
 // The gym's latest posts and reels, rolling slowly sideways. It stops while someone hovers, focuses or
 // touches it (so it can be swiped), and doesn't move at all for people who've asked for less motion.
+// "What members say": hidden until the gym publishes at least one testimonial in the admin.
+function drawStories() {
+  const list = SITE.testimonials || [], sec = $('#stories');
+  if (!sec) return;
+  sec.hidden = !list.length;
+  $('#story-grid').innerHTML = list.map((t) => {
+    const initials = esc(t.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join(''));
+    return `<figure class="story">
+      ${t.result ? `<p class="story-result">${esc(t.result)}</p>` : ''}
+      <blockquote>${esc(t.quote)}</blockquote>
+      <figcaption>${safeUrl(t.photo_url) ? `<img src="${esc(t.photo_url)}" alt="" loading="lazy">` : `<span class="story-av" aria-hidden="true">${initials}</span>`}
+        <span><b>${esc(t.name)}</b>${t.label ? `<small>${esc(t.label)}</small>` : ''}</span></figcaption></figure>`;
+  }).join('');
+}
+
 async function drawInstagram() {
   const { username, posts } = await loadInstagram();
   const sec = $('#insta');

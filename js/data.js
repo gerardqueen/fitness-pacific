@@ -5,7 +5,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY as KEY, DEMO, WEB_APP_URL } from './con
 import { DEFAULTS } from './defaults.js';
 
 export { DEMO };
-export const TABLES = { coaches: 'fp_coaches', classes: 'fp_classes', memberships: 'fp_memberships', programming: 'fp_programming' };
+export const TABLES = { coaches: 'fp_coaches', classes: 'fp_classes', memberships: 'fp_memberships', programming: 'fp_programming', testimonials: 'fp_testimonials' };
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}` };
 // Where emailed links come back to: this page on the website, or the website's members page from the app.
 const backTo = () => (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : WEB_APP_URL);
@@ -29,7 +29,8 @@ export async function loadSite() {
   if (DEMO) {
     const s = demoRead();
     return { settings: s.settings, coaches: s.coaches.filter((c) => c.published).sort(byOrder('coaches')), classes: s.classes.sort(byOrder('classes')),
-      memberships: s.memberships.filter((m) => m.published).sort(byOrder('memberships')), programming: s.programming.sort(byOrder('programming')), source: 'demo' };
+      memberships: s.memberships.filter((m) => m.published).sort(byOrder('memberships')), programming: s.programming.sort(byOrder('programming')),
+      testimonials: (s.testimonials || []).filter((t) => t.published).sort(byOrder('testimonials')), source: 'demo' };
   }
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 6000);
   const get = (path) => fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: H, signal: ctl.signal })
@@ -42,7 +43,9 @@ export async function loadSite() {
       get('fp_memberships?select=*&published=is.true&order=sort'),
       get('fp_programming?select=*&order=sort'),
     ]);
-    return { settings: { ...DEFAULTS.settings, ...(content[0]?.value || {}) }, coaches, classes, memberships, programming, source: 'live' };
+    // Testimonials load on their own, so a problem there never takes the rest of the page down.
+    const testimonials = await get('fp_testimonials?select=*&published=is.true&order=sort').catch(() => []);
+    return { settings: { ...DEFAULTS.settings, ...(content[0]?.value || {}) }, coaches, classes, memberships, programming, testimonials, source: 'live' };
   } catch {
     return { ...DEFAULTS, source: 'defaults' };
   } finally { clearTimeout(timer); }
@@ -144,7 +147,7 @@ export async function onPasswordRecovery(cb) {
 
 // ---------- Admin: content ----------
 export async function list(name) {
-  if (DEMO) return demoRead()[name].slice().sort(byOrder(name));
+  if (DEMO) return (demoRead()[name] || []).slice().sort(byOrder(name));
   const c = await client();
   const q = c.from(TABLES[name]).select('*');
   return must(await (name === 'classes' ? q.order('day').order('start_time') : q.order('sort')));
@@ -152,7 +155,7 @@ export async function list(name) {
 export async function save(name, row) {
   const { id, ...rest } = row;
   if (DEMO) {
-    const s = demoRead(), rows = s[name];
+    const s = demoRead(), rows = (s[name] ||= []);
     if (id) Object.assign(rows.find((r) => r.id === id) || {}, rest);
     else rows.push({ id: uid(), sort: Math.max(0, ...rows.map((r) => r.sort || 0)) + 1, ...rest });
     return demoWrite(s);
