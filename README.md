@@ -380,3 +380,10 @@ Membership and Programming. Added in Admin → Testimonials: name as shown, what
 Burn · 6 weeks"), their words, an optional result to highlight ("Down 8kg") and an optional photo.
 New ones are hidden until "Show on the website" is ticked, and the whole section stays hidden until at
 least one is published. Only add people who have agreed to be on the site.
+
+**The Burn and 12-Week Transformation pages (19 Dec):** `the-burn.html` and `transformation.html`,
+rebuilt from Quinny's ChatGPT pages (which sit behind a ChatGPT sign-in) with his words and photos as
+they were, in the site's own style. Content lives in `tools/build-programme-pages.py`; edit it there and
+run the script. "Sign up" and "Arrange a chat" go to the homepage enquiry form with the programme picked
+(`index.html?interest=…`; `&chat=1` starts the message). Linked from the homepage nav and footer, and the
+Burn membership card ("Find out more").

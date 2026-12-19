@@ -707,3 +707,49 @@ a.slot.live:hover,a.slot.live:focus-visible{border-color:var(--chalk);transform:
 .story-av{display:grid;place-items:center;background:#26262a;font:400 18px/1 var(--display);color:var(--mute)}
 .story figcaption b{display:block;font-weight:600}
 .story figcaption small{display:block;color:var(--mute);font-size:14px}
+
+/* ---------- The Burn and 12-Week Transformation pages (the-burn.html, transformation.html) ---------- */
+.pp-hero h1 span{display:block;font-size:.5em;line-height:1.08;margin-top:10px;color:var(--text)}
+.pp-note{margin-top:18px;font:600 14px/1.4 var(--cond);letter-spacing:1.2px;text-transform:uppercase;color:var(--mute)}
+.pp-note a{color:var(--gold);text-decoration:none}
+.pp-photo img{aspect-ratio:3/4}
+.pp-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:start}
+.pp-two .lead{margin-top:16px}
+.pp-ticks{list-style:none;padding:0;display:grid;gap:14px}
+.pp-ticks li{position:relative;padding-left:34px;font-size:18px;line-height:1.5}
+.pp-ticks li::before{content:'';position:absolute;left:0;top:4px;width:20px;height:20px;border-radius:50%;background:var(--gold) no-repeat center/12px url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.5l2.5 2.5L10 3.5' fill='none' stroke='%230a0a0a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.pp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px}
+.pp-grid article{background:var(--raise);border:1px solid var(--line);border-radius:var(--r);padding:24px}
+.pp-num{font:600 14px/1 var(--cond);letter-spacing:2px;color:var(--gold)}
+.pp-grid h3{font:400 24px/1.1 var(--display);text-transform:uppercase;letter-spacing:.5px;margin:12px 0 8px}
+.pp-grid p{color:var(--mute);font-size:16.5px}
+.pp-quote-band{padding:56px 0;background:var(--gold);color:#0a0a0a}
+.pp-quote{margin:0 auto;max-width:900px;text-align:center}
+.pp-quote blockquote{margin:0;font:400 clamp(26px,3.6vw,40px)/1.15 var(--display);text-transform:uppercase;letter-spacing:.5px}
+.pp-quote figcaption{margin-top:16px;font:600 16px/1.3 var(--cond);letter-spacing:1.4px;text-transform:uppercase}
+.pp-journey{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;counter-reset:s}
+.pp-journey li{border-top:3px solid var(--gold);padding-top:18px}
+.pp-step{font:600 15px/1 var(--cond);letter-spacing:2px;text-transform:uppercase;color:var(--gold)}
+.pp-journey h3{font:400 26px/1.1 var(--display);text-transform:uppercase;letter-spacing:.5px;margin:10px 0 8px}
+.pp-journey p{color:var(--mute)}
+.pp-phone{margin-top:18px;font-size:18px}
+.pp-phone a{color:var(--gold);font-weight:600}
+.pp-card h3{font:400 30px/1.1 var(--display);text-transform:uppercase;letter-spacing:.5px}
+.pp-card p:not(.eyebrow):not(.hint){color:var(--mute)}
+.pp-card .eyebrow{margin:0;color:var(--gold)}
+.pp-card .cta{margin-top:4px}
+.pp-faq{display:grid;gap:10px}
+.pp-faq details{background:var(--raise);border:1px solid var(--line);border-radius:var(--r);padding:0 20px}
+.pp-faq summary{cursor:pointer;list-style:none;padding:18px 28px 18px 0;position:relative;font:600 18px/1.3 var(--cond);letter-spacing:.8px;text-transform:uppercase}
+.pp-faq summary::-webkit-details-marker{display:none}
+.pp-faq summary::after{content:'+';position:absolute;right:0;top:14px;font:400 26px/1 var(--display);color:var(--gold)}
+.pp-faq details[open] summary::after{content:'–'}
+.pp-faq details p{padding:0 0 18px;color:var(--mute)}
+.pp-addr{color:var(--mute);font-size:14px;width:100%}
+.nav a[aria-current="page"]{color:var(--text)}
+@media (max-width:900px){
+  .pp-two,.pp-journey{grid-template-columns:minmax(0,1fr);gap:28px}
+  .pp-hero .hero-art.photo img{width:100%;max-height:none}
+}
+.pp .sec-head .lead{margin-top:14px}
+.pp-faq summary::after{font:500 28px/1 var(--cond);top:13px}

@@ -103,7 +103,7 @@ function drawCoaches() {
 function drawPlans() {
   $('#membership').hidden = !SITE.memberships.length;
   $('#plans').innerHTML = SITE.memberships.map((m) => {
-    const link = /^#[a-z-]+$/.test(m.link || '') ? m.link : safeUrl(m.link), ext = /^https/.test(link);
+    const link = /^#[a-z-]+$/.test(m.link || '') ? m.link : safeUrl(m.link), ext = /^https/.test(link) && !/^https:\/\/(www\.)?fitnesspacific\.co\.uk\//i.test(link);
     const label = m.button || (link === '#enquire' ? 'Ask us' : 'Join');
     return `<article class="plan ${m.highlight ? 'hl' : ''}">
     ${m.highlight ? '<span class="tag">Most popular</span>' : ''}<h3>${esc(m.name)}</h3>
@@ -111,10 +111,16 @@ function drawPlans() {
     ${m.description ? `<p>${esc(m.description)}</p>` : ''}
     ${link ? `<a class="btn ${m.highlight ? '' : 'ghost'} sm plan-btn" href="${esc(link)}"${ext ? ' target="_blank" rel="noopener"' : ''}>${esc(label)}</a>` : ''}</article>`;
   }).join('');
-  const cur = $('#e-interest').value;
-  $('#e-interest').innerHTML = ['Joining: not sure which option yet', ...SITE.memberships.map((m) => m.name), 'A free trial or taster class', 'Something else']
-    .map((o) => `<option>${esc(o)}</option>`).join('');
+  // Arriving from The Burn or Transformation page (index.html?interest=…#enquire) picks that option,
+  // and "Arrange a chat" (&chat=1) starts the message for them.
+  const q = new URLSearchParams(location.search), asked = (q.get('interest') || '').slice(0, 60);
+  const opts = ['Joining: not sure which option yet', ...SITE.memberships.map((m) => m.name), '12-Week Transformation', 'A free trial or taster class', 'Something else'];
+  if (asked && !opts.includes(asked)) opts.splice(1, 0, asked);
+  const cur = $('#e-interest').value || (asked && !drawPlans.done ? asked : '');
+  $('#e-interest').innerHTML = [...new Set(opts)].map((o) => `<option>${esc(o)}</option>`).join('');
   if (cur) $('#e-interest').value = cur;
+  if (asked && q.get('chat') && !drawPlans.done && !$('#e-message').value) $('#e-message').value = `I'd like to arrange a chat about ${asked}.`;
+  drawPlans.done = true;
 }
 
 function drawProgramming() {

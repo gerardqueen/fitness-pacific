@@ -55,7 +55,7 @@ export const MEMBERSHIPS = [
   { name: 'Three a week', price: '£70', period: 'per month', description: 'Up to three classes each week.', highlight: false, button: 'Join', link: 'https://goteamup.com/p/88113-fitness-pacific/memberships/plans/140717/buy/' },
   { name: 'Two a week', price: '£50', period: 'per month', description: 'Two classes each week.', highlight: false, button: 'Join', link: 'https://goteamup.com/p/88113-fitness-pacific/memberships/plans/140718/buy/' },
   { name: 'Drop in', price: '£8', period: 'per class', description: 'One class, no membership needed. Pick a class on TeamUp and choose Single Session.', highlight: false, button: 'Book a drop-in', link: 'https://goteamup.com/p/88113-fitness-pacific/c/schedule' },
-  { name: 'The Burn', price: 'Ask us', period: '', description: 'A coached block, usually six weeks: four workouts and one PT session a week, personalised calories and macros, a meal plan, body fat measurements at the start and finish, and app access. Book a free consultation.', highlight: false, button: 'Ask about The Burn', link: '#enquire' },
+  { name: 'The Burn', price: 'Ask us', period: '', description: 'A coached block, usually six weeks: four workouts and one PT session a week, personalised calories and macros, a meal plan, body fat measurements at the start and finish, and app access. Book a free consultation.', highlight: false, button: 'Find out more', link: 'https://fitnesspacific.co.uk/the-burn.html' },
 ].map((m, i) => ({ id: `mem-${i + 1}`, ...m, published: true, sort: i + 1 }));
 
 // kind: pillar = the main cards, week = the "how it works" steps, principle = why it works.
