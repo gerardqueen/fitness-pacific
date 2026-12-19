@@ -391,3 +391,8 @@ original wording and the layout live in `js/programme.js`; `node tools/build-pro
 rebuilds the static HTML from it (so the pages work without JavaScript and search engines see the
 text). "Sign up" and "Arrange a chat" go to the homepage enquiry form with the programme picked
 (`index.html?interest=…`; `&chat=1` starts the message).
+
+**Homepage "Coached programmes" (19 Dec):** a photo card each for The Burn and the 12-Week
+Transformation, under Membership, with the title, tagline, first three facts and photo taken from the
+programme page (so Quinny's edits in Admin → Programme pages show here too), plus "Find out more" and
+"Sign up to the next one". The menu has one "Programmes" link to it; the footer links both pages.

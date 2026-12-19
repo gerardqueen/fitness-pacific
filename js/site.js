@@ -1,7 +1,8 @@
 // Public landing page: draws the timetable, coaches, memberships and programming from the
 // database (or the built-in content), and sends the enquiry form.
-import { loadSite, sendEnquiry, loadInstagram, loadLiveWeek } from './data.js';
+import { loadSite, sendEnquiry, loadInstagram, loadLiveWeek, loadPage } from './data.js';
 import { DAYS } from './defaults.js';
+import { PAGE_DEFAULTS, pageContent } from './programme.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -147,6 +148,24 @@ function drawContact() {
 // ---------- Instagram strip ----------
 // The gym's latest posts and reels, rolling slowly sideways. It stops while someone hovers, focuses or
 // touches it (so it can be swiped), and doesn't move at all for people who've asked for less motion.
+// "Coached programmes": a card for each programme page, using the same wording, photo and facts as the
+// page itself (including anything Quinny has changed in Admin → Programme pages).
+async function drawProgrammes() {
+  const box = $('#prog-cards'); if (!box) return;
+  const slugs = Object.keys(PAGE_DEFAULTS);
+  const saved = await Promise.all(slugs.map((s) => loadPage(s).catch(() => null)));
+  box.innerHTML = slugs.map((slug, i) => {
+    const p = pageContent(slug, saved[i]);
+    const img = /^(img\/[\w.-]+|https:\/\/[a-z0-9-]+\.supabase\.co\/storage\/v1\/object\/public\/[\w./-]+)$/i.test(p.img || '') ? p.img : '';
+    const facts = (p.facts || []).filter((f) => f && (f.v || f.l)).slice(0, 3);
+    const enquire = `index.html?interest=${encodeURIComponent(p.interest)}#enquire`;
+    return `<article class="prog-card">${img ? `<img src="${esc(img)}" alt="${esc(p.alt || '')}" loading="lazy">` : ''}
+      <div class="prog-in"><p class="eyebrow">${esc(p.eyebrow.replace(/\s*·\s*Kirkcaldy$/i, ''))}</p><h3>${esc(p.h1)}</h3>${p.h1b ? `<p class="prog-sub">${esc(p.h1b)}</p>` : ''}
+        ${facts.length ? `<ul class="prog-facts">${facts.map((f) => `<li><b>${esc(f.v)}</b> ${esc(f.l)}</li>`).join('')}</ul>` : ''}
+        <div class="prog-cta"><a class="btn sm" href="${slug}.html">Find out more</a><a class="btn sm ghost" href="${enquire}">Sign up to the next one</a></div></div></article>`;
+  }).join('');
+}
+
 // "What members say": hidden until the gym publishes at least one testimonial in the admin.
 function drawStories() {
   const list = SITE.testimonials || [], sec = $('#stories');
@@ -218,3 +237,4 @@ loadSite().then((site) => {
   drawInstagram();
 });
 loadLive();
+drawProgrammes();

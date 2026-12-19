@@ -761,3 +761,29 @@ a.slot.live:hover,a.slot.live:focus-visible{border-color:var(--chalk);transform:
 .pg-cells{flex:1;display:grid;gap:8px;min-width:0}
 .pg-item .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 @media (max-width:700px){.pg-item{flex-direction:column}.pg-item .acts{align-self:stretch;justify-content:flex-start}}
+/* Homepage "Coached programmes": a photo card for The Burn and the 12-Week Transformation. */
+.progs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.prog-card{position:relative;display:flex;align-items:flex-end;min-height:560px;border-radius:var(--r);overflow:hidden;border:1px solid var(--line);background:#141416;color:var(--text);text-decoration:none;isolation:isolate}
+.prog-card>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:-2;transition:transform .5s ease}
+.prog-card::before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,rgba(10,10,10,0) 25%,rgba(10,10,10,.72) 58%,rgba(10,10,10,.96) 100%)}
+.prog-card:hover>img{transform:scale(1.03)}
+.prog-in{padding:28px;display:grid;gap:10px;width:100%}
+.prog-in .eyebrow{margin:0;color:var(--gold)}
+.prog-in h3{font:400 clamp(34px,4vw,52px)/1 var(--display);text-transform:uppercase;letter-spacing:.5px}
+.prog-sub{font:600 20px/1.25 var(--cond);letter-spacing:.6px;text-transform:uppercase}
+.prog-facts{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.prog-facts li{border:1px solid rgba(255,255,255,.22);background:rgba(10,10,10,.45);border-radius:99px;padding:6px 12px;font:600 14px/1.2 var(--cond);letter-spacing:1px;text-transform:uppercase;color:var(--mute)}
+.prog-facts b{color:var(--text);font-weight:700}
+.prog-cta{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+@media (max-width:900px){.progs{grid-template-columns:minmax(0,1fr)}.prog-card{min-height:460px}.prog-in{padding:22px}}
+/* Cards: photo on top, words on a dark panel below (easier to read than text over the photo). */
+.prog-card{flex-direction:column;align-items:stretch;min-height:0;background:var(--raise)}
+.prog-card::before{content:none}
+.prog-card>img{position:static;height:340px;flex:none;object-position:center 30%;z-index:auto}
+.prog-card:hover>img{transform:none}
+.prog-in{padding:26px 26px 28px;flex:1;align-content:start}
+.prog-facts li{background:transparent;border-color:var(--line)}
+.prog-cta{margin-top:auto;padding-top:8px}
+@media (max-width:900px){.prog-card{min-height:0}.prog-card>img{height:260px}}
+.prog-in{display:flex;flex-direction:column;gap:10px}
+.prog-facts{margin-bottom:6px}
