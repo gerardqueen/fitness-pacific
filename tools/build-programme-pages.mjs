@@ -21,6 +21,16 @@ for (const [slug, p] of Object.entries(PAGE_DEFAULTS)) {
 <meta property="og:title" content="${esc(p.title)}">
 <meta property="og:description" content="${esc(p.desc)}">
 <meta property="og:image" content="https://fitnesspacific.co.uk/${esc(p.img)}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://fitnesspacific.co.uk/${slug}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://fitnesspacific.co.uk/${slug}">
+<script type="application/ld+json">${JSON.stringify({
+  '@context': 'https://schema.org', '@type': 'Service', name: p.h1, serviceType: 'Coached fitness programme',
+  description: p.desc, url: `https://fitnesspacific.co.uk/${slug}`, image: `https://fitnesspacific.co.uk/${p.img}`,
+  areaServed: { '@type': 'City', name: 'Kirkcaldy' },
+  provider: { '@type': 'ExerciseGym', '@id': 'https://fitnesspacific.co.uk/#gym', name: 'Fitness Pacific', url: 'https://fitnesspacific.co.uk/' },
+})}</script>
 <link rel="icon" href="img/icon.png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -48,7 +58,7 @@ for (const [slug, p] of Object.entries(PAGE_DEFAULTS)) {
 <footer class="foot">
   <div class="wrap foot-in">
     <a class="brand" href="index.html"><img src="img/logo.png" alt="" width="25" height="40"><span>Fitness Pacific<small>Kirkcaldy</small></span></a>
-    <p class="foot-links"><span class="pp-addr">Unit 2, Southerton Business Park, Myregormie Place, Kirkcaldy KY1 3NA</span><a href="index.html">Main website</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a class="quiet" href="app.html">Members login</a></p>
+    <p class="foot-links"><span class="pp-addr">Unit 2, Southerton Business Park, Myregormie Place, Kirkcaldy KY1 3NA</span><a href="index.html">Main website</a><a href="https://search.google.com/local/writereview?placeid=ChIJNabC5Wm1h0gRmEnyUnmWEFs" target="_blank" rel="noopener">Review us on Google</a><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a><a class="quiet" href="app.html">Members login</a></p>
   </div>
 </footer>
 <script>

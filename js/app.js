@@ -4,7 +4,7 @@
 import * as auth from './data.js';
 import * as db from './portal.js';
 import { DAYS } from './defaults.js';
-import { APP, NATIVE, STANDALONE, SITE_PAGE } from './config.js';
+import { APP, NATIVE, STANDALONE, SITE_PAGE, GOOGLE_REVIEW_URL } from './config.js';
 import * as burn from './burn.js';
 import * as health from './health.js';
 import * as fb from './feedback.js';
@@ -831,6 +831,9 @@ async function accountTab() {
     <p>${ME.teamup_plan ? `${esc(ME.teamup_plan)}${ME.teamup_status ? ` · ${esc(ME.teamup_status)}` : ''}` : LINKED ? 'Not checked yet.' : 'TeamUp is not linked to this site yet, so your membership is not shown here.'}</p>
     ${LINKED ? '<div class="formrow"><button class="btn ghost sm" type="button" id="a-sync">Check my TeamUp membership</button></div>' : ''}
     ${LINKED ? '<div id="a-tuc"></div>' : ''}
+    <h3 class="grp">Enjoying Fitness Pacific?</h3>
+    <p class="hint">A Google review helps people in Kirkcaldy find the gym. It only takes a minute.</p>
+    <div class="formrow"><a class="btn ghost sm" href="${GOOGLE_REVIEW_URL}" target="_blank" rel="noopener">Leave a Google review</a></div>
     <p class="hint">Signed in as ${esc(ME.email)}.</p></form>
     ${ME.demo ? '' : `<form class="panel" id="pw-form" novalidate style="max-width:560px;margin-top:18px">
       <h3 class="grp" style="margin-top:0">Change your password</h3>

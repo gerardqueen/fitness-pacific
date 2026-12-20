@@ -115,7 +115,9 @@ function drawPlans() {
   // Arriving from The Burn or Transformation page (index.html?interest=…#enquire) picks that option,
   // and "Arrange a chat" (&chat=1) starts the message for them.
   const q = new URLSearchParams(location.search), asked = (q.get('interest') || '').slice(0, 60);
-  const opts = ['Joining: not sure which option yet', ...SITE.memberships.map((m) => m.name), '12-Week Transformation', 'A free trial or taster class', 'Something else'];
+  // One free-class option: the "First class free" membership if there is one, otherwise a generic one.
+  const names = SITE.memberships.map((m) => m.name), hasFree = names.some((x) => /free|trial|taster/i.test(x));
+  const opts = ['Joining: not sure which option yet', ...names, '12-Week Transformation', ...(hasFree ? [] : ['A free trial or taster class']), 'Something else'];
   if (asked && !opts.includes(asked)) opts.splice(1, 0, asked);
   const cur = $('#e-interest').value || (asked && !drawPlans.done ? asked : '');
   $('#e-interest').innerHTML = [...new Set(opts)].map((o) => `<option>${esc(o)}</option>`).join('');

@@ -27,3 +27,6 @@ export const DEMO = !SUPABASE_URL || new URLSearchParams(location.search).has('d
 // website, so it's switched off everywhere: no Activity panel, no step targets, no Steps on the dashboard.
 // Set to true if the iPhone app is ever published (the code and database for it are all still there).
 export const ACTIVITY = false;
+
+// Fitness Pacific's Google listing: opens Google's "write a review" box (place found 20 Dec 2026).
+export const GOOGLE_REVIEW_URL = 'https://search.google.com/local/writereview?placeid=ChIJNabC5Wm1h0gRmEnyUnmWEFs';

@@ -396,3 +396,13 @@ text). "Sign up" and "Arrange a chat" go to the homepage enquiry form with the p
 Transformation, under Membership, with the title, tagline, first three facts and photo taken from the
 programme page (so Quinny's edits in Admin → Programme pages show here too), plus "Find out more" and
 "Sign up to the next one". The menu has one "Programmes" link to it; the footer links both pages.
+
+**Search (SEO) and Google reviews (20 Dec):** homepage title/description aimed at "gym / fitness
+classes Kirkcaldy, Fife", canonical URLs, social-share tags, and `ExerciseGym` business details
+(JSON-LD: address, phone, map pin, Instagram/Facebook/TeamUp) on the homepage, with `Service` details
+on the programme pages. `robots.txt` keeps the members area and admin out of Google; `sitemap.xml`
+lists the public pages (update `lastmod` when pages change a lot). Google listing: place ID
+ChIJNabC5Wm1h0gRmEnyUnmWEFs; review link `GOOGLE_REVIEW_URL` in js/config.js, used in the footers
+("Review us on Google") and the members-area Account tab ("Leave a Google review"). Still to do by the
+gym: Google Search Console (verify the domain, submit the sitemap) and Google Business Profile
+(website link, photos, hours, reply to reviews).
