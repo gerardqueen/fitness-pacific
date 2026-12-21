@@ -500,7 +500,7 @@ function boardCard(w, board, count) {
       <form class="scoreform" ${mine ? 'hidden' : ''} novalidate>
         <span class="lab" style="width:100%">${mine ? "Change your score" : "Log your score"}</span>
         ${scoreInputs(w.score_type, mine?.value)}
-        <label class="field"><span class="lab">Level</span><select data-sc="rx"><option value="1" ${!mine || mine.rx ? 'selected' : ''}>Rx</option><option value="0" ${mine && !mine.rx ? 'selected' : ''}>Scaled</option></select></label>
+        ${rxToggle(mine)}
         ${scoreExtras(w, mine)}
         <label class="check" style="width:100%"><input type="checkbox" data-sc="pub" ${(mine ? mine.is_public : ME.board_default) ? 'checked' : ''}> Share on the leaderboard</label>
         <button class="btn sm" type="submit">Save score</button><p class="error" hidden role="alert" style="width:100%"></p>
@@ -524,6 +524,25 @@ function scoreExtras(w, mine) {
 }
 // The line under a name on the leaderboard and under your own score.
 const scoreMeta = (r) => [r.partners ? `with ${esc(r.partners)}` : '', r.note ? `“${esc(r.note).replace(/\n/g, '<br>')}”` : ''].filter(Boolean).join(' · ');
+// Rx / Scaled switch on the score form. The hidden input keeps the value the save code reads.
+const rxToggle = (mine) => { const rx = !mine || mine.rx; return `<div class="field rxfield"><span class="lab">Level</span>
+  <div class="rxtog" role="group" aria-label="Level"><button type="button" data-rxv="1" aria-pressed="${rx}">Rx</button><button type="button" data-rxv="0" aria-pressed="${!rx}">Scaled</button></div>
+  <input type="hidden" data-sc="rx" value="${rx ? 1 : 0}"></div>`; };
+function wireRx(scope) {
+  $$('.rxtog', scope).forEach((g) => $$('[data-rxv]', g).forEach((b) => (b.onclick = () => {
+    $$('[data-rxv]', g).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    g.parentElement.querySelector('[data-sc=rx]').value = b.dataset.rxv;
+  })));
+}
+// All / Rx / Scaled filter on a leaderboard: hides the other rows and renumbers the ranks.
+function wireLbFilter(card) {
+  const box = $('.lbfilter', card); if (!box) return;
+  $$('[data-lbf]', box).forEach((b) => (b.onclick = () => {
+    $$('[data-lbf]', box).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    let n = 0;
+    $$('.lbrow', card).forEach((r) => { const show = b.dataset.lbf === 'all' || r.dataset.rx === b.dataset.lbf; r.hidden = !show; if (show) $('.rk', r).textContent = ++n; });
+  }));
+}
 function workoutCard(w, board, opt = {}) {
   const staffView = isStaff() && !opt.asMember, pbs = opt.pbs || PBS;
   const mine = board.find((r) => r.is_me), sc = SCORE[w.score_type], pub = rank(board.filter((r) => r.is_public), w.score_type);
@@ -539,13 +558,14 @@ function workoutCard(w, board, opt = {}) {
       <form class="scoreform" ${mine ? 'hidden' : ''} novalidate>
         <span class="lab" style="width:100%">${mine ? 'Change your score' : 'Log your score'}</span>
         ${scoreInputs(w.score_type, mine?.value)}
-        <label class="field"><span class="lab">Level</span><select data-sc="rx"><option value="1" ${!mine || mine.rx ? 'selected' : ''}>Rx</option><option value="0" ${mine && !mine.rx ? 'selected' : ''}>Scaled</option></select></label>
+        ${rxToggle(mine)}
         ${scoreExtras(w, mine)}
         <label class="check" style="width:100%"><input type="checkbox" data-sc="pub" ${(mine ? mine.is_public : ME.board_default) ? 'checked' : ''}> Share on the leaderboard</label>
         <button class="btn sm" type="submit">Save score</button><p class="error" hidden role="alert" style="width:100%"></p>
       </form>
-      <div class="lb"><span class="lab">Leaderboard${pub.length ? ` · ${pub.length}` : ''}</span>
-        ${pub.length ? pub.map((r, i) => `<div class="lbrow ${r.is_me ? 'you' : ''}"><span class="rk">${i + 1}</span><span class="nm"><b>${esc(r.name)}${r.is_me ? ' (you)' : ''}</b><small>${r.rx ? 'Rx' : 'Scaled'}</small>${scoreMeta(r) ? `<span class="lbmeta">${scoreMeta(r)}</span>` : ''}</span><span class="sc">${sc.show(r.value)}</span>
+      <div class="lb"><div class="lbhead"><span class="lab">Leaderboard${pub.length ? ` · ${pub.length}` : ''}</span>
+        ${pub.some((r) => r.rx) && pub.some((r) => !r.rx) ? `<div class="rxtog lbfilter" role="group" aria-label="Show"><button type="button" data-lbf="all" aria-pressed="true">All</button><button type="button" data-lbf="1" aria-pressed="false">Rx</button><button type="button" data-lbf="0" aria-pressed="false">Scaled</button></div>` : ''}</div>
+        ${pub.length ? pub.map((r, i) => `<div class="lbrow ${r.is_me ? 'you' : ''}" data-rx="${r.rx ? 1 : 0}"><span class="rk">${i + 1}</span><span class="nm"><b>${esc(r.name)}${r.is_me ? ' (you)' : ''}</b><small>${r.rx ? 'Rx' : 'Scaled'}</small>${scoreMeta(r) ? `<span class="lbmeta">${scoreMeta(r)}</span>` : ''}</span><span class="sc">${sc.show(r.value)}</span>
           <button type="button" class="five" data-five="${esc(r.score_id)}" aria-pressed="${r.i_fived}" ${r.is_me ? 'disabled' : ''} aria-label="High five ${esc(r.name)}">🙌 ${r.fives}</button></div>`).join('')
           : '<p class="hint">No scores yet.</p>'}</div></div>` : ''}
   </article>`;
@@ -555,6 +575,7 @@ function wireWorkout(w, board, onBoard = false) {
   $('[data-editw]', card)?.addEventListener('click', () => { EDIT = w.id; openTab('programming'); });
   if (!w.tracked) return;
   const form = $('.scoreform', card);
+  wireRx(form); wireLbFilter(card);
   $('[data-rescore]', card)?.addEventListener('click', () => { form.hidden = false; $('[data-sc=a]', form).focus(); });
   $('[data-unscore]', card)?.addEventListener('click', async (e) => { if (armed(e.currentTarget)) { await db.deleteScore(mine.score_id); trainingTab(); } });
   form.onsubmit = async (e) => {

@@ -787,3 +787,13 @@ a.slot.live:hover,a.slot.live:focus-visible{border-color:var(--chalk);transform:
 @media (max-width:900px){.prog-card{min-height:0}.prog-card>img{height:260px}}
 .prog-in{display:flex;flex-direction:column;gap:10px}
 .prog-facts{margin-bottom:6px}
+
+/* Rx / Scaled switch (score form) and the leaderboard filter */
+.rxfield{flex:0 0 auto}
+.rxtog{display:inline-flex;gap:4px;background:#0d0d0e;border:1px solid #45454a;border-radius:10px;padding:4px}
+.rxtog button{border:0;background:transparent;color:var(--mute);border-radius:7px;padding:11px 14px;font:700 15px/1 var(--cond);letter-spacing:1px;text-transform:uppercase;cursor:pointer}
+.rxtog button[aria-pressed="true"]{background:var(--chalk);color:#000}
+.lbhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.lbfilter{padding:3px}.lbfilter button{padding:7px 11px;font-size:13px}
+.lbrow[hidden]{display:none}
+@media (max-width:520px){.scoreform .rxtog button{padding:11px 10px;font-size:14px}}
