@@ -520,10 +520,10 @@ function rank(rows, type) {
 // Who they worked with (team workouts only) and a short comment, both optional, shown on the leaderboard.
 function scoreExtras(w, mine) {
   return `${w.team ? `<label class="field" style="flex:1 1 220px"><span class="lab">Worked with <span class="opt">optional</span></span><input data-sc="with" maxlength="120" placeholder="e.g. Jenny and Mark" value="${esc(mine?.partners || '')}"></label>` : ''}
-    <label class="field" style="flex:1 1 220px"><span class="lab">Comment <span class="opt">optional</span></span><input data-sc="note" maxlength="200" placeholder="${w.team ? 'e.g. split the rowing 50/50' : 'e.g. first time Rx!'}" value="${esc(mine?.note || '')}"></label>`;
+    <label class="field" style="flex:1 1 220px"><span class="lab">Comment <span class="opt">optional</span></span><textarea data-sc="note" rows="2" maxlength="200" placeholder="${w.team ? 'e.g. split the rowing 50/50' : 'e.g. first time Rx!'}">${esc(mine?.note || '')}</textarea></label>`;
 }
 // The line under a name on the leaderboard and under your own score.
-const scoreMeta = (r) => [r.partners ? `with ${esc(r.partners)}` : '', r.note ? `“${esc(r.note)}”` : ''].filter(Boolean).join(' · ');
+const scoreMeta = (r) => [r.partners ? `with ${esc(r.partners)}` : '', r.note ? `“${esc(r.note).replace(/\n/g, '<br>')}”` : ''].filter(Boolean).join(' · ');
 function workoutCard(w, board, opt = {}) {
   const staffView = isStaff() && !opt.asMember, pbs = opt.pbs || PBS;
   const mine = board.find((r) => r.is_me), sc = SCORE[w.score_type], pub = rank(board.filter((r) => r.is_public), w.score_type);
