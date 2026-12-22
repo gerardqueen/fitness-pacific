@@ -406,3 +406,7 @@ ChIJNabC5Wm1h0gRmEnyUnmWEFs; review link `GOOGLE_REVIEW_URL` in js/config.js, us
 ("Review us on Google") and the members-area Account tab ("Leave a Google review"). Still to do by the
 gym: Google Search Console (verify the domain, submit the sitemap) and Google Business Profile
 (website link, photos, hours, reply to reviews).
+
+**Show members now (22 Dec, SQL 019):** on a programme set to "live the next day", the session editor has a
+"Show members now" box. Ticked, that one session (and its leaderboard) is visible to members straight
+away instead of the next day. Stored as `fp_workouts.show_now`; the server rules use `fp_w_open()`.

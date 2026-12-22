@@ -170,7 +170,7 @@ export const markInTeamup = (attendanceId, present) => teamup('mark', { attendan
 // A UK date, YYYY-MM-DD: the day the gym is on, wherever the phone is.
 export const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
 /** Whether members can see a session yet. "next_day" programmes keep each session secret on its own day. */
-export const revealed = (track, day) => !track || track.reveal !== 'next_day' || day < todayIso();
+export const revealed = (track, day, showNow = false) => showNow || !track || track.reveal !== 'next_day' || day < todayIso();
 const demoOnTrack = (p, t) => t.audience === 'members' || (t.audience === 'selected' && (p.people.find((x) => x.user_id === 'me')?.tracks || []).includes(t.id));
 export async function tracks() {
   if (DEMO) { const p = demo().portal; return p.tracks.filter((t) => staff() || demoOnTrack(p, t)).sort((a, b) => a.sort - b.sort); }
@@ -192,7 +192,7 @@ export async function deleteTrack(id) {
 export async function workouts(from, to) {
   if (DEMO) {
     const p = demo().portal, ts = await tracks(), vis = new Set(ts.map((t) => t.id)), tk = (id) => ts.find((t) => t.id === id);
-    return p.workouts.filter((w) => w.day >= from && w.day <= to && vis.has(w.track_id) && (staff() || (w.published && revealed(tk(w.track_id), w.day))))
+    return p.workouts.filter((w) => w.day >= from && w.day <= to && vis.has(w.track_id) && (staff() || (w.published && revealed(tk(w.track_id), w.day, w.show_now))))
       .map((w) => ({ ...w, notes: staff() ? p.notes[w.id] || '' : undefined })).sort((a, b) => a.day.localeCompare(b.day));
   }
   const c = await client();
@@ -210,7 +210,7 @@ export async function boardToday() {
   if (DEMO) {
     const p = demo().portal, ts = p.tracks.filter((t) => demoOnTrack(p, t)), tk = (id) => ts.find((t) => t.id === id);
     const n = {};
-    return p.workouts.filter((w) => w.day === today && w.published && tk(w.track_id) && !revealed(tk(w.track_id), w.day))
+    return p.workouts.filter((w) => w.day === today && w.published && tk(w.track_id) && !revealed(tk(w.track_id), w.day, w.show_now))
       .map((w) => ({ id: w.id, track_id: w.track_id, day: w.day, tracked: w.tracked, score_type: w.score_type, team: !!w.team, part: (n[w.track_id] = (n[w.track_id] || 0) + 1) }));
   }
   const c = await client(); return must(await c.rpc('fp_board_today'));
@@ -228,8 +228,8 @@ export async function saveWorkout(w) {
     s.portal.notes[wid] = notes || ''; return dsave(s);
   }
   const c = await client(); let wid = id;
-  if (id) must(await withoutNewColumns(rest, ['team'], (r) => c.from('fp_workouts').update(r).eq('id', id)));
-  else wid = must(await withoutNewColumns({ ...rest, created_by: ME.user_id }, ['team'], (r) => c.from('fp_workouts').insert(r).select('id')))[0].id;
+  if (id) must(await withoutNewColumns(rest, ['team', 'show_now'], (r) => c.from('fp_workouts').update(r).eq('id', id)));
+  else wid = must(await withoutNewColumns({ ...rest, created_by: ME.user_id }, ['team', 'show_now'], (r) => c.from('fp_workouts').insert(r).select('id')))[0].id;
   must(await c.from('fp_workout_notes').upsert({ workout_id: wid, notes: notes || '' }));
 }
 export async function deleteWorkout(id) {
@@ -250,7 +250,7 @@ async function withoutNewColumns(row, cols, send) {
 // ---------- Scores and the leaderboard ----------
 /** Rows for one workout: every public score, plus your own even when it is private. */
 export async function leaderboard(workoutId) {
-  if (DEMO) { const p = demo().portal, w = p.workouts.find((x) => x.id === workoutId), open = staff() || revealed(p.tracks.find((t) => t.id === w?.track_id), w?.day);
+  if (DEMO) { const p = demo().portal, w = p.workouts.find((x) => x.id === workoutId), open = staff() || revealed(p.tracks.find((t) => t.id === w?.track_id), w?.day, w?.show_now);
     return lbDemo(p, workoutId, open); }
   const c = await client();
   return must(await c.rpc('fp_leaderboard', { p_workout: workoutId })).map((r) => ({ ...r, value: Number(r.value) }));

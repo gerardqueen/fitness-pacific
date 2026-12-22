@@ -283,7 +283,7 @@ const trackOf = (id) => TRACKS.find((t) => t.id === id) || null;
 // Secret sessions: a "next_day" programme (the classes) keeps each session hidden from members on its
 // own day, when it is on the board in the gym. It goes live, with its leaderboard, the next day.
 const TODAY = () => db.todayIso();
-const secret = (w) => !db.revealed(trackOf(w.track_id), w.day);
+const secret = (w) => !db.revealed(trackOf(w.track_id), w.day, w.show_now);
 const nextDay = (dayIso) => iso(addDays(parseDay(dayIso), 1));
 // Blocks with a set length, such as a 6 week Burn: "Week 2 of 6", "Starts Mon 5 January", "Finished".
 function blockLine(t, dayIso) {
@@ -616,6 +616,7 @@ async function programmingTab() {
       <div class="field" id="w-type-field"><label for="w-type">Scored by</label><select id="w-type">${Object.entries(SCORE).map(([k, v]) => `<option value="${k}" ${k === w.score_type ? 'selected' : ''}>${v.label}</option>`).join('')}</select></div>
       <label class="check" id="w-team-field"><input type="checkbox" id="w-team" ${w.team ? 'checked' : ''}> Team workout: members can say who they worked with (in pairs or teams, each person logs their own score)</label>
       <label class="check"><input type="checkbox" id="w-pub" ${w.published ? 'checked' : ''}> Published: members can see it</label>
+      <label class="check" id="w-now-field"><input type="checkbox" id="w-now" ${w.show_now ? 'checked' : ''}> Show members now: skip the next-day wait for this session, so members see it and its leaderboard straight away</label>
       <p class="hint" id="w-when"></p>
       <div class="formrow"><button class="btn" type="submit" id="w-save">${editing ? 'Save changes' : 'Add session'}</button>${editing ? '<button class="btn ghost" type="button" id="w-cancel">Cancel</button>' : ''}</div>
       <p class="error" id="w-error" hidden role="alert"></p>
@@ -632,7 +633,10 @@ async function programmingTab() {
     const okDay = /^\d{4}-\d{2}-\d{2}$/.test(day), memberTracks = TRACKS.filter((t) => t.audience !== 'coaches');
     const t = trackOf(draft.track_id), bl = okDay ? blockLine(t, day) : '';
     $('#w-prev').innerHTML = phone(progChips(memberTracks, draft.track_id, true) + (bl ? `<p class="blockline"><b>${esc(t.name)}</b> ${esc(bl)}</p>` : '') + workoutCard(draft, [], { asMember: true, pbs, inert: true }) + (okDay ? classList(staticRows(pcls, day, day), true) : ''), okDay ? dayLabel(parseDay(day), true) : 'Training');
+    $('#w-now-field').hidden = !(t?.reveal === 'next_day' && $('#w-pub').checked && (!okDay || day >= TODAY()));
+    const now = !$('#w-now-field').hidden && $('#w-now').checked;
     $('#w-when').textContent = !okDay ? '' : !$('#w-pub').checked ? 'Draft: members will not see it until you publish it.'
+      : now ? `Shown early: members see it and its leaderboard as soon as it is saved${t?.audience === 'selected' ? ', if they are on this programme' : ''}.`
       : t?.reveal === 'next_day' ? `Secret until ${dayLabel(parseDay(nextDay(day)), true)}. On ${dayLabel(parseDay(day), true)} members only get a box to log their score, then the session and its leaderboard go live the next day.`
       : `Members see it as soon as it is saved${t?.audience === 'selected' ? ', if they are on this programme' : ''}.`;
   };
@@ -655,12 +659,12 @@ async function programmingTab() {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const err = $('#w-error'); err.hidden = true;
-    const row = { day: $('#w-day').value, track_id: $('#w-track').value, title: $('#w-title').value.trim(), body: body.value.trim(), notes: $('#w-notes').value.trim(), tracked: $('#w-tracked').checked, score_type: $('#w-type').value, team: $('#w-tracked').checked && $('#w-team').checked, published: $('#w-pub').checked };
+    const row = { day: $('#w-day').value, track_id: $('#w-track').value, title: $('#w-title').value.trim(), body: body.value.trim(), notes: $('#w-notes').value.trim(), tracked: $('#w-tracked').checked, score_type: $('#w-type').value, team: $('#w-tracked').checked && $('#w-team').checked, published: $('#w-pub').checked, show_now: !$('#w-now-field').hidden && $('#w-now').checked };
     if (editing) row.id = editing.id;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(row.day)) { err.textContent = 'Please choose a date.'; err.hidden = false; return; }
     if (!row.track_id) { err.textContent = 'Add a programme first, on the Programmes tab.'; err.hidden = false; return; }
     if (!row.title) { err.textContent = 'Please give the session a title.'; err.hidden = false; $('#w-title').focus(); return; }
-    const secretNow = row.published && trackOf(row.track_id)?.reveal === 'next_day' && row.day >= TODAY();
+    const secretNow = row.published && !row.show_now && trackOf(row.track_id)?.reveal === 'next_day' && row.day >= TODAY();
     try { await db.saveWorkout(row); EDIT = null; WEEK = monday(parseDay(row.day)); DAY = row.day; flash(!row.published ? 'Saved as a draft.' : secretNow ? `Saved. Members can log a score on the day, and see the session from ${dayLabel(parseDay(nextDay(row.day)), true)}.` : 'Saved. Members can see it now.'); programmingTab(); }
     catch (ex) { err.textContent = nice(ex.message); err.hidden = false; }
   };
