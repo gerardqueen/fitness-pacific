@@ -410,3 +410,11 @@ gym: Google Search Console (verify the domain, submit the sitemap) and Google Bu
 **Show members now (22 Dec, SQL 019):** on a programme set to "live the next day", the session editor has a
 "Show members now" box. Ticked, that one session (and its leaderboard) is visible to members straight
 away instead of the next day. Stored as `fp_workouts.show_now`; the server rules use `fp_w_open()`.
+
+**Instagram, 22 Dec:** Quinny registered as a Meta developer and was given "Manage app" on the Meta app
+(through the Geed business portfolio, basic access only). @fitnesspacific accepted the tester invite. A
+Facebook Login for Business configuration ("Instagram API (Unified login)", from Meta's template) was
+created in step 1 so tokens can be generated. Unified-login tokens are Facebook-style ("EAA…"), so
+`fp-instagram` now reads those through graph.facebook.com against the gym's Instagram id
+(17841401511274107), saved as `token|id`; they aren't renewed with ig_refresh_token. Instagram-login
+tokens ("IG…") still work the old way.

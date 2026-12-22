@@ -26,15 +26,22 @@ const json = (body: unknown, status = 200, cache = false) => new Response(JSON.s
 });
 
 const IG = 'https://graph.instagram.com';
+const FB = 'https://graph.facebook.com';
+// New Meta apps only offer "Unified login", whose dashboard tokens are Facebook-style (they start "EAA")
+// and are read through graph.facebook.com against the gym's Instagram account id. Those are saved as
+// "<token>|<instagram id>" so the feed knows where to look. Instagram-login tokens ("IG…") work as before.
+const GYM_IG_ID = '17841401511274107'; // @fitnesspacific, as shown in the Meta dashboard
+const split = (saved: string) => { const [token, igId] = saved.split('|'); return { token, igId: igId || '' }; };
+const isFb = (token: string) => token.startsWith('EAA');
 const FRESH_MS = 30 * 60e3;           // re-read the posts at most every 30 minutes
 const RENEW_MS = 7 * 864e5;           // renew the token about once a week (it lasts 60 days)
 const DAY_MS = 864e5;                 // Instagram only renews tokens at least a day old
 
-async function ig(path: string, token: string) {
+async function ig(path: string, token: string, host = IG) {
   const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 9000);
   try {
     const sep = path.includes('?') ? '&' : '?';
-    const res = await fetch(`${IG}${path}${sep}access_token=${encodeURIComponent(token)}`, { signal: ctl.signal });
+    const res = await fetch(`${host}${path}${sep}access_token=${encodeURIComponent(token)}`, { signal: ctl.signal });
     const data = await res.json().catch(() => null);
     if (!res.ok || data?.error) {
       const msg = data?.error?.message ?? `HTTP ${res.status}`;
@@ -56,8 +63,27 @@ function tidy(items: any[]) {
   })).filter((m) => /^https:\/\//.test(m.image) && m.link).slice(0, 12);
 }
 
-const loadPosts = async (token: string) =>
-  tidy((await ig('/me/media?fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp&limit=16', token)).data);
+const FIELDS = 'fields=id,caption,media_type,media_url,thumbnail_url,permalink,timestamp&limit=16';
+const loadPosts = async (saved: string) => {
+  const { token, igId } = split(saved);
+  return tidy((isFb(token) ? await ig(`/${igId}/media?${FIELDS}`, token, FB) : await ig(`/me/media?${FIELDS}`, token)).data);
+};
+
+// Works out which Instagram account a Facebook-style token can read, and returns what to save.
+async function fbAccount(token: string) {
+  const tries: Array<() => Promise<{ id: string; username: string } | null>> = [
+    async () => { const me = await ig('/me?fields=id,username', token, FB); return me?.username ? { id: String(me.id), username: me.username } : null; },
+    async () => {
+      const r = await ig('/me/accounts?fields=instagram_business_account{id,username}', token, FB);
+      const a = (r?.data ?? []).map((p: any) => p.instagram_business_account).find((x: any) => x?.id);
+      return a ? { id: String(a.id), username: a.username ?? '' } : null;
+    },
+    async () => { const a = await ig(`/${GYM_IG_ID}?fields=id,username`, token, FB); return a?.id ? { id: String(a.id), username: a.username ?? '' } : null; },
+  ];
+  let last: Error | null = null;
+  for (const t of tries) { try { const a = await t(); if (a) return a; } catch (e) { last = e as Error; } }
+  throw last ?? new Error("Instagram said: this token can't read the gym's Instagram account.");
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
@@ -76,7 +102,7 @@ Deno.serve(async (req) => {
       try {
         // Renew the token first when it's due, so a site in daily use never lets it lapse.
         const last = Date.parse(r.token_refreshed_at ?? r.connected_at ?? '') || 0;
-        if (now - last > RENEW_MS && now - (Date.parse(r.connected_at ?? '') || 0) > DAY_MS) {
+        if (!isFb(split(r.token).token) && now - last > RENEW_MS && now - (Date.parse(r.connected_at ?? '') || 0) > DAY_MS) {
           try {
             const t = await ig('/refresh_access_token?grant_type=ig_refresh_token', r.token);
             if (t?.access_token) { r.token = t.access_token; patch.token = t.access_token; patch.token_refreshed_at = new Date().toISOString(); }
@@ -107,14 +133,16 @@ Deno.serve(async (req) => {
   }
   if (action === 'connect') {
     const token = String(body.token ?? '').trim();
-    if (!/^[A-Za-z0-9._|-]{20,600}$/.test(token)) return json({ ok: false, error: "That doesn't look like an Instagram access token." });
+    if (!/^[A-Za-z0-9._-]{20,600}$/.test(token)) return json({ ok: false, error: "That doesn't look like an Instagram access token." });
     try {
-      const me = await ig('/me?fields=user_id,username,account_type', token);
-      const posts = await loadPosts(token);
+      let saved = token, username = '';
+      if (isFb(token)) { const a = await fbAccount(token); saved = `${token}|${a.id}`; username = a.username; }
+      else { const me = await ig('/me?fields=user_id,username,account_type', token); username = me.username ?? ''; }
+      const posts = await loadPosts(saved);
       const at = new Date().toISOString();
-      const { error } = await put({ token, username: me.username ?? '', connected_at: at, token_refreshed_at: at, posts, fetched_at: at, error: null });
+      const { error } = await put({ token: saved, username, connected_at: at, token_refreshed_at: at, posts, fetched_at: at, error: null });
       if (error) throw new Error(error.message);
-      return json({ ok: true, username: me.username ?? '', count: posts.length });
+      return json({ ok: true, username, count: posts.length });
     } catch (e) { return json({ ok: false, error: String((e as Error).message) }); }
   }
   if (action === 'disconnect') {

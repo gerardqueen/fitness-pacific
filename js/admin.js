@@ -480,7 +480,7 @@ async function instagramPanel() {
        <details style="margin-top:12px"><summary>Use a different token</summary>${form('New access token')}</details>
        <div class="formrow"><button class="btn ghost sm" type="button" id="ig-off">Disconnect</button></div>`
     : `<p class="hint">Shows the gym's latest Instagram posts and reels as a rolling strip on the homepage. The token comes from the
-         Meta app dashboard (Instagram → API setup with Instagram business login → Generate token, signed in as the gym's Instagram).
+         Meta app dashboard (Use cases → Customise → API setup with Unified login → step 2, Generate token next to fitnesspacific).
          It's kept on the server, never shown on the site, and renewed automatically.</p>${form('Instagram access token')}`}
     <p class="error" id="ig-error" hidden role="alert"></p>`;
   const fail = (m) => { const e = $('#ig-error'); e.textContent = nice(m); e.hidden = false; };
